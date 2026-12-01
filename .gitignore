@@ -1,0 +1,30 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# Entornos virtuales
+.venv/
+venv/
+env/
+
+# PyInstaller (se regeneran con el comando del README)
+build/
+dist/
+*.spec
+*.exe
+
+# Editores
+.vscode/
+.idea/
+
+# Archivos temporales de pruebas y diagnóstico
+explorar_*.txt
+arbol_barra.txt
+mando_*.txt
+carga_*.txt
+posicion.json
+
+# Sistema
+Thumbs.db
+desktop.ini

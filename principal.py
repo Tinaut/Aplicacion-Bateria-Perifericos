@@ -1,0 +1,1306 @@
+import sys
+import time
+import winsound
+
+from PySide6.QtCore import QObject, QPointF, QRectF, Qt, QTimer, Signal, Slot
+from PySide6.QtGui import (QColor, QCursor, QFont, QPainter, QPainterPath,
+                           QPen, QPolygonF)
+from PySide6.QtWidgets import (QAbstractButton, QApplication, QButtonGroup,
+                               QFrame, QHBoxLayout, QLabel, QPushButton,
+                               QScrollArea, QSizePolicy, QSlider,
+                               QSystemTrayIcon, QVBoxLayout, QWidget)
+
+from ajustes import AJ, inicio_activado, poner_inicio
+from bandeja import Bandeja, Lector
+from iconos import dibujar_icono, dibujar_logo, tipo_icono
+from indicador import (ALERTA, VERDE_CARGA, Indicador, SeguidorInicio,
+                       rect_barra, texto_y_color)
+from temas import (ACENTOS, ESTILOS, PALETA_NIVELES, TEMAS, pintar_fondo,
+                   tema)
+
+
+ANCHO_PANEL = 460
+MARGEN_SCROLL = 12            # hueco fijo a la derecha para la barra de scroll
+ANCHO_TARJETA = 310
+ANCHO_AVISO = 340
+SEGUNDOS_AVISO = 8
+FRACCION_NIVELES = {"Lleno": 1.0, "Medio": 0.6, "Bajo": 0.3, "Muy bajo": 0.1}
+
+
+# ---------- Textos y utilidades ----------
+def conexion(d):
+    """Tipo de conexión, deducido de la fuente de datos."""
+    if d["estado"] == "Por cable":
+        return "Cable"
+    if d["tipo"] == "auriculares":
+        return "2.4 GHz"
+    if d["tipo"] == "bluetooth":
+        return "Bluetooth"
+    return ""
+
+
+def subtitulo(d):
+    partes = [d["estado"]]
+    c = conexion(d)
+    if c and c != d["estado"]:
+        partes.append(c)
+    return " · ".join(partes)
+
+
+def subtitulo_html(d, con_valor=True):
+    """Subtítulo con el valor delante (opcional) y 'Cargando' en verde."""
+    texto, color = texto_y_color(d)
+    partes = []
+    if con_valor and (d["nivel"] is not None or d["nivel_texto"]):
+        partes.append(f'<span style="color:{color};">{texto}</span>')
+    if d["estado"] == "Cargando":
+        partes.append(f'<span style="color:{VERDE_CARGA};">⚡ Cargando</span>')
+    else:
+        partes.append(d["estado"])
+    c = conexion(d)
+    if c and c != d["estado"]:
+        partes.append(c)
+    return " · ".join(partes)
+
+
+def fraccion(d):
+    if d["nivel"] is not None:
+        return d["nivel"] / 100
+    return FRACCION_NIVELES.get(d["nivel_texto"])
+
+
+def css_titulo(t, px=14):
+    return (f"color: {t.texto}; font-size: {px}px; font-weight: bold;"
+            "background: transparent;")
+
+
+def css_suave(t, px=12):
+    return f"color: {t.suave}; font-size: {px}px; background: transparent;"
+
+
+def css_slider(t):
+    return (f"QSlider::groove:horizontal {{ height: 4px; background: {t.ranura};"
+            " border-radius: 2px; }"
+            f"QSlider::sub-page:horizontal {{ background: {t.acento};"
+            " border-radius: 2px; }"
+            "QSlider::handle:horizontal { background: white; width: 14px;"
+            " height: 14px; margin: -5px 0; border-radius: 7px; }")
+
+
+def css_scroll(t):
+    return ("QScrollArea { background: transparent; border: none; }"
+            "QScrollArea > QWidget > QWidget { background: transparent; }"
+            "QScrollBar:vertical { background: transparent; width: 8px;"
+            " margin: 2px 0; }"
+            f"QScrollBar::handle:vertical {{ background: {t.ranura};"
+            " border-radius: 4px; min-height: 30px; }"
+            f"QScrollBar::handle:vertical:hover {{ background: {t.suave}; }}"
+            "QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical"
+            " { height: 0px; }"
+            "QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical"
+            " { background: transparent; }")
+
+
+# ---------- Piezas dibujadas ----------
+class CuadroIcono(QWidget):
+    def __init__(self, tipo, conectado, lado):
+        super().__init__()
+        t = tema()
+        self.setFixedSize(lado, lado)
+        self._tipo = tipo
+        self._fondo = t.cuadro
+        self._color = t.acento if conectado else t.apagado
+
+    def paintEvent(self, _):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(self._fondo))
+        p.drawRoundedRect(self.rect(), 8, 8)
+        lado = self.width()
+        p.translate(lado * 0.18, lado * 0.18)
+        escala = lado * 0.64 / 100
+        p.scale(escala, escala)
+        dibujar_icono(p, self._tipo, self._color)
+
+
+def cuadro_icono(d, lado):
+    return CuadroIcono(tipo_icono(d), d.get("conectado", True), lado)
+
+class LogoApp(QWidget):
+    """Logo de la app, con los colores del tema."""
+
+    def __init__(self, lado):
+        super().__init__()
+        self.setFixedSize(lado, lado)
+
+    def paintEvent(self, _):
+        t = tema()
+        p = QPainter(self)
+        p.scale(self.width() / 100, self.height() / 100)
+        dibujar_logo(p, acento=t.acento, fondo=t.cuadro)
+
+class IconoBateria(QWidget):
+    def __init__(self, relleno, color, carga=False):
+        super().__init__()
+        self.setFixedSize(30, 14)
+        self._relleno = relleno
+        self._color = color
+        self._carga = carga
+        self._borde = VERDE_CARGA if carga else tema().bateria
+
+    def paintEvent(self, _):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        p.setBrush(Qt.NoBrush)
+        p.setPen(QPen(QColor(self._borde), 1.4))
+        p.drawRoundedRect(QRectF(1, 1, 24, 12), 3, 3)
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(self._borde))
+        p.drawRoundedRect(QRectF(26, 4.5, 3, 5), 1, 1)
+        relleno = self._relleno
+        if self._carga and relleno is None:
+            relleno = 1.0
+        if relleno is not None:
+            p.setBrush(QColor(self._color))
+            p.drawRoundedRect(QRectF(3, 3, max(2.0, 20 * relleno), 8),
+                              1.5, 1.5)
+        if self._carga:
+            p.setBrush(QColor("#FFFFFF"))
+            p.drawPolygon(QPolygonF([QPointF(15, 3), QPointF(10, 7.6),
+                                     QPointF(12.8, 7.6), QPointF(11, 11),
+                                     QPointF(16.5, 6.4), QPointF(13.7, 6.4)]))
+
+
+class OjoVisible(QWidget):
+    """Ojo para mostrar u ocultar un dispositivo en el indicador de la barra."""
+
+    def __init__(self, clave):
+        super().__init__()
+        self._clave = clave
+        self.setFixedSize(26, 26)
+        self.setCursor(Qt.PointingHandCursor)
+        self.setToolTip("Mostrar u ocultar en el indicador de la barra de tareas")
+
+    def _oculto(self):
+        return self._clave in AJ.get("ocultos")
+
+    def paintEvent(self, _):
+        t = tema()
+        oculto = self._oculto()
+        color = QColor(t.apagado if oculto else t.suave)
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        lapiz = QPen(color, 1.8)
+        lapiz.setCapStyle(Qt.RoundCap)
+        p.setPen(lapiz)
+        p.setBrush(Qt.NoBrush)
+        ojo = QPainterPath()
+        ojo.moveTo(4, 13)
+        ojo.quadTo(13, 4, 22, 13)
+        ojo.quadTo(13, 22, 4, 13)
+        p.drawPath(ojo)
+        p.setBrush(color)
+        p.drawEllipse(QPointF(13, 13), 2.6, 2.6)
+        if oculto:
+            p.drawLine(QPointF(5, 21), QPointF(21, 5))
+
+    def mouseReleaseEvent(self, e):
+        if e.button() != Qt.LeftButton:
+            return
+        ocultos = list(AJ.get("ocultos"))
+        if self._clave in ocultos:
+            ocultos.remove(self._clave)
+        else:
+            ocultos.append(self._clave)
+        AJ.set("ocultos", ocultos)
+        self.update()
+
+
+class Interruptor(QAbstractButton):
+    def __init__(self, valor=False):
+        super().__init__()
+        t = tema()
+        self._on = t.acento
+        self._off = t.ranura
+        self.setCheckable(True)
+        self.setChecked(valor)
+        self.setFixedSize(46, 24)
+        self.setCursor(Qt.PointingHandCursor)
+
+    def paintEvent(self, _):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(self._on if self.isChecked() else self._off))
+        p.drawRoundedRect(self.rect(), 12, 12)
+        p.setBrush(QColor("#FFFFFF"))
+        x = self.width() - 21 if self.isChecked() else 3
+        p.drawEllipse(QRectF(x, 3, 18, 18))
+
+
+def boton_icono(simbolo, accion):
+    t = tema()
+    b = QPushButton(simbolo)
+    b.setFixedSize(30, 30)
+    b.setCursor(Qt.PointingHandCursor)
+    b.setStyleSheet(
+        f"QPushButton {{ color: {t.texto}; background: transparent;"
+        " border: none; border-radius: 15px; font-size: 15px; }"
+        f"QPushButton:hover {{ background: {t.hover}; }}")
+    b.clicked.connect(lambda _=False: accion())
+    return b
+
+
+def vaciar(layout):
+    while layout.count():
+        w = layout.takeAt(0).widget()
+        if w:
+            w.deleteLater()
+
+
+def arriba_de_la_barra():
+    """Coordenada y (lógica) del borde superior de la barra de tareas."""
+    pantalla = QApplication.primaryScreen()
+    ratio = pantalla.devicePixelRatio()
+    barra = rect_barra()
+    if barra:
+        return barra[1] / ratio
+    return pantalla.geometry().bottom() - 48
+
+
+# ---------- Controles de la pestaña General y Diseño ----------
+def fila_ajuste(titulo, descripcion, control):
+    """Título y descripción a la izquierda, control a la derecha."""
+    t = tema()
+    marco = QFrame()
+    marco.setObjectName("ajuste")
+    marco.setStyleSheet(f"#ajuste {{ background: {t.fila}; border-radius: 8px; }}")
+    caja = QHBoxLayout(marco)
+    caja.setContentsMargins(14, 12, 14, 12)
+    caja.setSpacing(12)
+    textos = QVBoxLayout()
+    textos.setSpacing(2)
+    tit = QLabel(titulo)
+    tit.setStyleSheet(css_titulo(t))
+    des = QLabel(descripcion)
+    des.setWordWrap(True)
+    des.setStyleSheet(css_suave(t))
+    textos.addWidget(tit)
+    textos.addWidget(des)
+    caja.addLayout(textos, 1)
+    caja.addWidget(control, 0, Qt.AlignVCenter)
+    return marco
+
+
+def bloque_ajuste(titulo, descripcion, control):
+    """Título y descripción arriba, control debajo a todo el ancho."""
+    t = tema()
+    marco = QFrame()
+    marco.setObjectName("ajuste")
+    marco.setStyleSheet(f"#ajuste {{ background: {t.fila}; border-radius: 8px; }}")
+    caja = QVBoxLayout(marco)
+    caja.setContentsMargins(14, 12, 14, 12)
+    caja.setSpacing(6)
+    tit = QLabel(titulo)
+    tit.setStyleSheet(css_titulo(t))
+    des = QLabel(descripcion)
+    des.setWordWrap(True)
+    des.setStyleSheet(css_suave(t))
+    caja.addWidget(tit)
+    caja.addWidget(des)
+    caja.addWidget(control)
+    return marco
+
+
+class Deslizador(QSlider):
+    """Deslizador que no captura la rueda del ratón: deja que haga scroll."""
+
+    def wheelEvent(self, e):
+        e.ignore()
+
+
+def control_umbral():
+    t = tema()
+    cont = QWidget()
+    lay = QHBoxLayout(cont)
+    lay.setContentsMargins(0, 0, 0, 0)
+    lay.setSpacing(8)
+    s = Deslizador(Qt.Horizontal)
+    s.setRange(5, 50)
+    s.setValue(AJ.get("umbral_bajo"))
+    s.setFixedWidth(120)
+    s.setStyleSheet(css_slider(t))
+    etiqueta = QLabel(f"{s.value()} %")
+    etiqueta.setFixedWidth(40)
+    etiqueta.setStyleSheet(css_titulo(t, 13))
+
+    def cambiar(v):
+        etiqueta.setText(f"{v} %")
+        AJ.set("umbral_bajo", v)
+
+    s.valueChanged.connect(cambiar)
+    lay.addWidget(s)
+    lay.addWidget(etiqueta)
+    return cont
+
+
+def control_opacidad():
+    t = tema()
+    cont = QWidget()
+    lay = QHBoxLayout(cont)
+    lay.setContentsMargins(0, 0, 0, 0)
+    lay.setSpacing(10)
+    s = Deslizador(Qt.Horizontal)
+    s.setRange(30, 100)
+    s.setValue(int(AJ.get("opacidad")))
+    s.setStyleSheet(css_slider(t))
+    etiqueta = QLabel(f"{s.value()} %")
+    etiqueta.setFixedWidth(44)
+    etiqueta.setStyleSheet(css_titulo(t, 13))
+
+    def cambiar(v):
+        etiqueta.setText(f"{v} %")
+        AJ.set("opacidad", v)
+
+    s.valueChanged.connect(cambiar)
+    lay.addWidget(s, 1)
+    lay.addWidget(etiqueta)
+    return cont
+
+
+class Segmentado(QWidget):
+    """Fila de botones de los que solo uno está elegido."""
+
+    def __init__(self, opciones, actual, al_elegir):
+        super().__init__()
+        t = tema()
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(6)
+        estilo = (
+            f"QPushButton {{ color: {t.suave}; background: {t.tabs};"
+            " border: 1.5px solid transparent; border-radius: 8px;"
+            " padding: 7px 8px; font-size: 13px; }"
+            f"QPushButton:hover {{ background: {t.hover}; }}"
+            f'QPushButton[sel="true"] {{ color: {t.texto};'
+            f" background: {t.pestana_activa}; border: 1.5px solid {t.acento}; }}")
+        for clave, texto in opciones:
+            b = QPushButton(texto)
+            b.setProperty("sel", "true" if clave == actual else "false")
+            b.setCursor(Qt.PointingHandCursor)
+            b.setStyleSheet(estilo)
+            b.clicked.connect(lambda _=False, c=clave: al_elegir(c))
+            lay.addWidget(b, 1)
+
+
+def selector_acento():
+    t = tema()
+    cont = QWidget()
+    lay = QHBoxLayout(cont)
+    lay.setContentsMargins(0, 0, 0, 0)
+    lay.setSpacing(10)
+    actual = AJ.get("acento").lower()
+    for nombre, hexa in ACENTOS:
+        b = QPushButton()
+        b.setFixedSize(30, 30)
+        b.setToolTip(nombre)
+        b.setCursor(Qt.PointingHandCursor)
+        borde = f"3px solid {t.texto}" if hexa.lower() == actual \
+            else "3px solid transparent"
+        b.setStyleSheet(f"QPushButton {{ background: {hexa};"
+                        f" border: {borde}; border-radius: 15px; }}")
+        b.clicked.connect(lambda _=False, h=hexa: AJ.set("acento", h))
+        lay.addWidget(b)
+    lay.addStretch(1)
+    return cont
+
+
+class BateriaColor(QWidget):
+    """Batería de muestra de un nivel; al hacer clic cambia su color."""
+
+    def __init__(self, clave, nombre, relleno):
+        super().__init__()
+        self._clave = clave
+        self._nombre = nombre
+        self._relleno = relleno
+        self.setFixedSize(60, 52)
+        self.setCursor(Qt.PointingHandCursor)
+        self.setToolTip("Clic para cambiar el color")
+
+    def paintEvent(self, _):
+        t = tema()
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        p.setBrush(Qt.NoBrush)
+        p.setPen(QPen(QColor(t.bateria), 1.6))
+        p.drawRoundedRect(QRectF(6, 6, 42, 20), 5, 5)
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(t.bateria))
+        p.drawRoundedRect(QRectF(49, 12, 4, 8), 1.5, 1.5)
+        p.setBrush(QColor(AJ.get(self._clave)))
+        p.drawRoundedRect(QRectF(9, 9, max(4.0, 36 * self._relleno), 14), 3, 3)
+        fuente = QFont("Segoe UI")
+        fuente.setPixelSize(12)
+        p.setFont(fuente)
+        p.setPen(QColor(t.suave))
+        p.drawText(QRectF(0, 30, 60, 20), Qt.AlignCenter, self._nombre)
+
+    def mouseReleaseEvent(self, e):
+        if e.button() != Qt.LeftButton:
+            return
+        actual = AJ.get(self._clave).lower()
+        paleta = [c.lower() for c in PALETA_NIVELES]
+        i = paleta.index(actual) if actual in paleta else -1
+        AJ.set(self._clave, PALETA_NIVELES[(i + 1) % len(PALETA_NIVELES)])
+
+
+def selector_niveles():
+    cont = QWidget()
+    lay = QHBoxLayout(cont)
+    lay.setContentsMargins(0, 0, 0, 0)
+    lay.setSpacing(18)
+    for clave, nombre, relleno in (("color_alta", "Alta", 0.95),
+                                   ("color_media", "Media", 0.55),
+                                   ("color_baja", "Baja", 0.2)):
+        lay.addWidget(BateriaColor(clave, nombre, relleno))
+    lay.addStretch(1)
+    return cont
+
+
+# ---------- Efecto y sonido al conectar o retirar ----------
+class Eventos(QObject):
+    probar = Signal()
+
+
+EV = Eventos()
+EFECTOS = (("ninguno", "Ninguno"), ("parpadeo", "Parpadeo"))
+
+
+def reproducir(tipo):
+    """Sonido de Windows al conectar o retirar un dispositivo."""
+    alias = "DeviceConnect" if tipo == "conectado" else "DeviceDisconnect"
+    try:
+        winsound.PlaySound(alias, winsound.SND_ALIAS | winsound.SND_ASYNC)
+    except Exception:
+        try:
+            winsound.MessageBeep()
+        except Exception:
+            pass
+
+
+def control_efecto():
+    t = tema()
+    cont = QWidget()
+    lay = QHBoxLayout(cont)
+    lay.setContentsMargins(0, 0, 0, 0)
+    lay.setSpacing(8)
+    lay.addWidget(Segmentado(EFECTOS, AJ.get("efecto"),
+                             lambda v: AJ.set("efecto", v)), 1)
+    b = QPushButton("Probar")
+    b.setCursor(Qt.PointingHandCursor)
+    b.setStyleSheet(
+        f"QPushButton {{ color: {t.texto}; background: {t.tabs};"
+        " border: 1.5px solid transparent; border-radius: 8px;"
+        " padding: 7px 12px; font-size: 13px; }"
+        f"QPushButton:hover {{ background: {t.hover}; }}")
+    b.clicked.connect(lambda _=False: EV.probar.emit())
+    lay.addWidget(b)
+    return cont
+
+
+# ---------- Aviso propio ----------
+class IconoAviso(QWidget):
+    def __init__(self, tipo="aviso"):
+        super().__init__()
+        self._tipo = tipo            # aviso | conectado | retirado
+        self.setFixedSize(40, 40)
+
+    def paintEvent(self, _):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        if self._tipo == "aviso":
+            lapiz = QPen(QColor(ALERTA), 5)
+            lapiz.setJoinStyle(Qt.RoundJoin)
+            p.setPen(lapiz)
+            p.setBrush(QColor(ALERTA))
+            p.drawPolygon(QPolygonF([QPointF(20, 6), QPointF(36, 34),
+                                     QPointF(4, 34)]))
+            fuente = QFont("Segoe UI")
+            fuente.setBold(True)
+            fuente.setPixelSize(18)
+            p.setFont(fuente)
+            p.setPen(QColor("#1F1F1F"))
+            p.drawText(QRectF(0, 14, 40, 22), Qt.AlignCenter, "!")
+            return
+        color = VERDE_CARGA if self._tipo == "conectado" else "#8A8F98"
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(color))
+        p.drawEllipse(QRectF(4, 4, 32, 32))
+        lapiz = QPen(QColor("#FFFFFF"), 4)
+        lapiz.setCapStyle(Qt.RoundCap)
+        p.setPen(lapiz)
+        if self._tipo == "conectado":
+            p.drawLine(QPointF(12, 21), QPointF(18, 27))
+            p.drawLine(QPointF(18, 27), QPointF(29, 14))
+        else:
+            p.drawLine(QPointF(13, 13), QPointF(27, 27))
+            p.drawLine(QPointF(27, 13), QPointF(13, 27))
+
+
+class Aviso(QWidget):
+    """Aviso propio: aparece abajo a la derecha y se cierra solo."""
+
+    def __init__(self):
+        super().__init__(None, Qt.Tool | Qt.FramelessWindowHint
+                         | Qt.WindowStaysOnTopHint | Qt.WindowDoesNotAcceptFocus)
+        self.setAttribute(Qt.WA_TranslucentBackground)
+        self.setAttribute(Qt.WA_ShowWithoutActivating)
+        self.setFixedWidth(ANCHO_AVISO)
+        self._raiz = QVBoxLayout(self)
+        self._raiz.setContentsMargins(0, 0, 0, 0)
+        self._contenido = None
+
+        self._temporizador = QTimer(self)
+        self._temporizador.setSingleShot(True)
+        self._temporizador.setInterval(SEGUNDOS_AVISO * 1000)
+        self._temporizador.timeout.connect(self.hide)
+
+    def _crear_contenido(self, titulo, texto, tipo):
+        t = tema()
+        w = QWidget()
+        raiz = QVBoxLayout(w)
+        raiz.setContentsMargins(14, 8, 10, 14)
+        raiz.setSpacing(4)
+
+        cab = QHBoxLayout()
+        app = QLabel("🔋  Batería de periféricos")
+        app.setStyleSheet(css_suave(t))
+        cab.addWidget(app, 1)
+        cab.addWidget(boton_icono("✕", self.hide))
+        raiz.addLayout(cab)
+
+        fila = QHBoxLayout()
+        fila.setSpacing(12)
+        fila.addWidget(IconoAviso(tipo))
+        textos = QVBoxLayout()
+        textos.setSpacing(2)
+        tit = QLabel(titulo)
+        tit.setStyleSheet(css_titulo(t, 15))
+        des = QLabel(texto)
+        des.setWordWrap(True)
+        des.setStyleSheet(css_suave(t, 13))
+        textos.addWidget(tit)
+        textos.addWidget(des)
+        fila.addLayout(textos, 1)
+        raiz.addLayout(fila)
+        return w
+
+    def mostrar(self, titulo, texto, tipo="aviso"):
+        if self._contenido is not None:
+            self._raiz.removeWidget(self._contenido)
+            self._contenido.setParent(None)
+            self._contenido.deleteLater()
+        self._contenido = self._crear_contenido(titulo, texto, tipo)
+        self._raiz.addWidget(self._contenido)
+        self.layout().activate()
+        self.adjustSize()
+        g = QApplication.primaryScreen().geometry()
+        self.move(int(g.right() - self.width() - 16),
+                  int(arriba_de_la_barra() - self.height() - 12))
+        self.show()
+        self._temporizador.start()
+
+    def mouseReleaseEvent(self, e):
+        self.hide()
+
+    def paintEvent(self, _):
+        pintar_fondo(self)
+
+
+# ---------- Tarjeta al pasar el ratón ----------
+class Tarjeta(QWidget):
+    """Tarjeta que sale al pasar el ratón por el indicador de la barra."""
+
+    def __init__(self):
+        super().__init__(None, Qt.ToolTip | Qt.FramelessWindowHint
+                         | Qt.WindowStaysOnTopHint | Qt.WindowDoesNotAcceptFocus)
+        self.setAttribute(Qt.WA_TranslucentBackground)
+        self.setAttribute(Qt.WA_ShowWithoutActivating)
+        self.setFixedWidth(ANCHO_TARJETA)
+        self._lista = QVBoxLayout(self)
+        self._lista.setContentsMargins(12, 10, 12, 10)
+        self._lista.setSpacing(8)
+        self._hay = False
+
+    def actualizar(self, dispositivos):
+        t = tema()
+        vaciar(self._lista)
+        self._hay = bool(dispositivos)
+        for d in dispositivos:
+            fila = QHBoxLayout()
+            fila.setSpacing(10)
+            fila.addWidget(cuadro_icono(d, 38))
+            textos = QVBoxLayout()
+            textos.setSpacing(1)
+            nombre = QLabel(d["nombre"])
+            nombre.setStyleSheet(css_titulo(t))
+            sub = QLabel(subtitulo_html(d))
+            sub.setTextFormat(Qt.RichText)
+            sub.setStyleSheet(css_suave(t))
+            textos.addWidget(nombre)
+            textos.addWidget(sub)
+            fila.addLayout(textos, 1)
+            contenedor = QWidget()
+            contenedor.setLayout(fila)
+            self._lista.addWidget(contenedor)
+        if self.isVisible():
+            self.adjustSize()
+
+    def mostrar_sobre(self, ventana):
+        if not self._hay:
+            return
+        self.adjustSize()
+        g = QApplication.primaryScreen().geometry()
+        x = ventana.x() + ventana.width() // 2 - self.width() // 2
+        x = max(g.left() + 8, min(x, g.right() - self.width() - 8))
+        self.move(int(x), int(ventana.y() - self.height() - 8))
+        self.show()
+
+    def paintEvent(self, _):
+        pintar_fondo(self)
+
+
+# ---------- Panel con pestañas ----------
+class Panel(QWidget):
+    """Panel de tamaño fijo con pestañas y scroll. Se cierra al hacer clic fuera."""
+
+    def __init__(self, lector):
+        super().__init__(None, Qt.Popup | Qt.FramelessWindowHint)
+        self.setAttribute(Qt.WA_TranslucentBackground)
+        self.setFixedWidth(ANCHO_PANEL)
+        self._lector = lector
+        self._x = None
+        self._cerrado = 0.0
+        self._desc_abierto = True
+        self._n_desc = 0
+        self._ultimo = None
+        self._grupo = None
+        self._scroll = None
+        self._construir(0)
+
+    # ----- construcción (se repite al cambiar el tema) -----
+    def _construir(self, pestana):
+        t = tema()
+        raiz = QVBoxLayout(self)
+        raiz.setContentsMargins(16, 14, 16, 14)
+        raiz.setSpacing(12)
+
+        # Cabecera
+        cab = QHBoxLayout()
+        cab.setSpacing(10)
+        cab.addWidget(LogoApp(40))
+        textos = QVBoxLayout()
+        textos.setSpacing(0)
+        titulo = QLabel("Batería de periféricos")
+        titulo.setStyleSheet(css_titulo(t, 16))
+        self._sub = QLabel("Leyendo…")
+        self._sub.setStyleSheet(css_suave(t))
+        textos.addWidget(titulo)
+        textos.addWidget(self._sub)
+        cab.addLayout(textos, 1)
+        cab.addWidget(boton_icono("⟳", self._lector.actualizar_ya))
+        cab.addWidget(boton_icono("✕", self.hide))
+        raiz.addLayout(cab)
+
+        # Barra de pestañas
+        marco_tabs = QFrame()
+        marco_tabs.setObjectName("tabs")
+        marco_tabs.setStyleSheet(
+            f"#tabs {{ background: {t.tabs}; border: 1px solid {t.tabs_borde};"
+            " border-radius: 10px; }")
+        caja_tabs = QHBoxLayout(marco_tabs)
+        caja_tabs.setContentsMargins(4, 4, 4, 4)
+        caja_tabs.setSpacing(4)
+        self._grupo = QButtonGroup(self)
+        self._grupo.setExclusive(True)
+        for i, nombre in enumerate(("Dispositivos", "General", "Diseño")):
+            b = QPushButton(nombre)
+            b.setCheckable(True)
+            b.setCursor(Qt.PointingHandCursor)
+            b.setStyleSheet(
+                f"QPushButton {{ color: {t.suave}; background: transparent;"
+                " border: 1.5px solid transparent; border-radius: 8px;"
+                " padding: 7px 10px; font-size: 13px; }"
+                f"QPushButton:hover {{ background: {t.hover}; }}"
+                f"QPushButton:checked {{ color: {t.texto};"
+                f" background: {t.pestana_activa};"
+                f" border: 1.5px solid {t.acento}; }}")
+            self._grupo.addButton(b, i)
+            caja_tabs.addWidget(b, 1)
+        self._grupo.idClicked.connect(self._cambiar_pestana)
+        raiz.addWidget(marco_tabs)
+
+        # Páginas: solo se ve una, dentro de una zona con scroll de altura fija.
+        self._paginas = [self._crear_dispositivos(t), self._crear_general(t),
+                         self._crear_diseno(t)]
+        contenido = QWidget()
+        lay_cont = QVBoxLayout(contenido)
+        lay_cont.setContentsMargins(0, 0, MARGEN_SCROLL, 0)
+        lay_cont.setSpacing(0)
+        for pagina in self._paginas:
+            lay_cont.addWidget(pagina)
+        lay_cont.addStretch(1)
+        self._scroll = QScrollArea()
+        self._scroll.setWidgetResizable(True)
+        self._scroll.setFrameShape(QFrame.NoFrame)
+        self._scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self._scroll.viewport().setAutoFillBackground(False)
+        self._scroll.setStyleSheet(css_scroll(t))
+        self._scroll.setWidget(contenido)
+        raiz.addWidget(self._scroll)
+
+        # Pie
+        salir = QPushButton("Salir de la aplicación")
+        salir.setCursor(Qt.PointingHandCursor)
+        salir.setStyleSheet(
+            f"QPushButton {{ color: {t.suave}; background: transparent;"
+            " border: none; padding: 4px 0; text-align: left; }"
+            f"QPushButton:hover {{ color: {t.texto}; }}")
+        salir.clicked.connect(lambda _=False: QApplication.quit())
+        raiz.addWidget(salir, 0, Qt.AlignLeft)
+
+        self._grupo.button(pestana).setChecked(True)
+        self._cambiar_pestana(pestana)
+
+    def reconstruir(self):
+        """Vuelve a crear el panel con los colores actuales."""
+        pestana = self._grupo.checkedId() if self._grupo else 0
+        self.setUpdatesEnabled(False)        # sin parpadeos mientras se rehace
+        if self._grupo is not None:
+            self._grupo.deleteLater()
+        viejo = self.layout()
+        if viejo is not None:
+            QWidget().setLayout(viejo)       # el contenido viejo se destruye
+        self._construir(max(pestana, 0))
+        if self._ultimo is not None:
+            self.actualizar(*self._ultimo)
+        # Los widgets nuevos tardan un instante en contar como visibles:
+        # la altura se recalcula cuando ya lo son.
+        QTimer.singleShot(40, self._terminar_reconstruir)
+        QTimer.singleShot(150, self._terminar_reconstruir)
+
+    def _terminar_reconstruir(self):
+        self._ajustar()
+        if self.isVisible():
+            self._colocar()
+        self.setUpdatesEnabled(True)
+        self.update()
+
+    # ----- tamaño: siempre el de la pestaña General -----
+    def _ajustar(self):
+        ancho = ANCHO_PANEL - 32 - MARGEN_SCROLL
+        lay_pag = self._paginas[1].layout()
+        lay_pag.invalidate()
+        lay_pag.activate()
+        h = lay_pag.totalHeightForWidth(ancho)
+        if h <= 0:
+            h = lay_pag.sizeHint().height()
+        disponible = QApplication.primaryScreen().availableGeometry().height()
+        h = min(int(h), disponible - 330)
+        self._scroll.setFixedHeight(max(h, 160))
+        lay = self.layout()
+        lay.invalidate()
+        lay.activate()
+        total = lay.totalHeightForWidth(ANCHO_PANEL)
+        if total <= 0:
+            total = lay.sizeHint().height()
+        self.setFixedHeight(max(int(total), 200))
+
+    # ----- páginas -----
+    def _crear_dispositivos(self, t):
+        pagina = QWidget()
+        lay = QVBoxLayout(pagina)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(12)
+
+        etiqueta = QLabel("CONECTADOS")
+        etiqueta.setStyleSheet(
+            f"color: {t.suave}; font-size: 11px; font-weight: bold;"
+            "background: transparent;")
+        lay.addWidget(etiqueta)
+
+        self._lista = QVBoxLayout()
+        self._lista.setSpacing(8)
+        lay.addLayout(self._lista)
+
+        self._cab_desc = QPushButton()
+        self._cab_desc.setCursor(Qt.PointingHandCursor)
+        self._cab_desc.setStyleSheet(
+            f"QPushButton {{ color: {t.suave}; background: transparent;"
+            " border: none; padding: 2px 0; text-align: left; font-size: 13px; }"
+            f"QPushButton:hover {{ color: {t.texto}; }}")
+        self._cab_desc.clicked.connect(lambda _=False: self._alternar_desc())
+        lay.addWidget(self._cab_desc, 0, Qt.AlignLeft)
+
+        self._lista_desc = QVBoxLayout()
+        self._lista_desc.setSpacing(8)
+        self._lista_desc.setContentsMargins(0, 0, 0, 0)
+        self._cont_desc = QWidget()
+        self._cont_desc.setLayout(self._lista_desc)
+        lay.addWidget(self._cont_desc)
+        self._cab_desc.hide()
+        self._cont_desc.hide()
+        return pagina
+
+    def _crear_general(self, t):
+        pagina = QWidget()
+        lay = QVBoxLayout(pagina)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(8)
+
+        etiqueta = QLabel("AJUSTES")
+        etiqueta.setStyleSheet(
+            f"color: {t.suave}; font-size: 11px; font-weight: bold;"
+            "background: transparent;")
+        lay.addWidget(etiqueta)
+
+        self._sw_inicio = Interruptor(inicio_activado())
+        self._sw_inicio.toggled.connect(self._al_cambiar_inicio)
+        lay.addWidget(fila_ajuste(
+            "Iniciar con Windows",
+            "Abre la aplicación al iniciar sesión.", self._sw_inicio))
+
+        sw_ind = Interruptor(AJ.get("mostrar_indicador"))
+        sw_ind.toggled.connect(lambda v: AJ.set("mostrar_indicador", bool(v)))
+        lay.addWidget(fila_ajuste(
+            "Indicador en la barra de tareas",
+            "Muestra u oculta el indicador junto al botón Inicio.", sw_ind))
+
+        sw_not = Interruptor(AJ.get("notificar_bateria_baja"))
+        sw_not.toggled.connect(
+            lambda v: AJ.set("notificar_bateria_baja", bool(v)))
+        lay.addWidget(fila_ajuste(
+            "Avisos de batería baja",
+            "Muestra un aviso en pantalla que se cierra solo.", sw_not))
+
+        sw_con = Interruptor(AJ.get("avisar_conexion"))
+        sw_con.toggled.connect(lambda v: AJ.set("avisar_conexion", bool(v)))
+        lay.addWidget(fila_ajuste(
+            "Avisos de conexión",
+            "Avisa cuando se conecta o se desconecta un dispositivo.", sw_con))
+
+        lay.addWidget(fila_ajuste(
+            "Umbral de batería baja",
+            "Por debajo se muestra en rojo y se avisa.", control_umbral()))
+        return pagina
+
+    def _crear_diseno(self, t):
+        pagina = QWidget()
+        lay = QVBoxLayout(pagina)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(8)
+
+        etiqueta = QLabel("APARIENCIA")
+        etiqueta.setStyleSheet(
+            f"color: {t.suave}; font-size: 11px; font-weight: bold;"
+            "background: transparent;")
+        lay.addWidget(etiqueta)
+
+        lay.addWidget(bloque_ajuste(
+            "Tema", "Claro, oscuro o el mismo que Windows.",
+            Segmentado(TEMAS, AJ.get("tema"),
+                       lambda v: AJ.set("tema", v))))
+        lay.addWidget(bloque_ajuste(
+            "Color de acento",
+            "Color del borde, de los iconos y de los controles.",
+            selector_acento()))
+        lay.addWidget(bloque_ajuste(
+            "Estilo del widget", "Con marco, sin bordes o en cápsula.",
+            Segmentado(ESTILOS, AJ.get("estilo"),
+                       lambda v: AJ.set("estilo", v))))
+        lay.addWidget(bloque_ajuste(
+            "Opacidad del fondo", "Transparencia del fondo de las ventanas.",
+            control_opacidad()))
+        lay.addWidget(bloque_ajuste(
+            "Colores del nivel de batería",
+            "Baja hasta el umbral de General (20 % por defecto), Media hasta "
+            "50 % y Alta por encima. Clic en una batería para cambiar su color.",
+            selector_niveles()))
+        lay.addWidget(bloque_ajuste(
+            "Efecto al conectar o retirar",
+            "Animación en el indicador al detectar un dispositivo o cuando "
+            "se desconecta.",
+            control_efecto()))
+        sw_son = Interruptor(AJ.get("sonido"))
+        sw_son.toggled.connect(lambda v: AJ.set("sonido", bool(v)))
+        lay.addWidget(fila_ajuste(
+            "Sonido al conectar o retirar",
+            "Reproduce un sonido de Windows al conectar o desconectar un "
+            "dispositivo.", sw_son))
+        return pagina
+
+    def _al_cambiar_inicio(self, activo):
+        try:
+            poner_inicio(bool(activo))
+        except Exception as e:
+            print("No se pudo cambiar el inicio con Windows:", e)
+            self._sw_inicio.blockSignals(True)
+            self._sw_inicio.setChecked(not activo)
+            self._sw_inicio.blockSignals(False)
+            self._sw_inicio.update()
+
+    def _cambiar_pestana(self, i):
+        for j, pagina in enumerate(self._paginas):
+            pagina.setVisible(j == i)
+        self._scroll.verticalScrollBar().setValue(0)
+        self._ajustar()
+        if self.isVisible():
+            self._colocar()
+
+    # ----- filas -----
+    def _marco(self, t):
+        marco = QFrame()
+        marco.setObjectName("fila")
+        marco.setStyleSheet(f"#fila {{ background: {t.fila}; border-radius: 8px; }}")
+        caja = QHBoxLayout(marco)
+        caja.setContentsMargins(12, 10, 14, 10)
+        caja.setSpacing(12)
+        return marco, caja
+
+    def _fila(self, d):
+        t = tema()
+        texto, color = texto_y_color(d)
+        carga = d["estado"] == "Cargando"
+        marco, caja = self._marco(t)
+        caja.addWidget(cuadro_icono(d, 40))
+        centro = QVBoxLayout()
+        centro.setSpacing(2)
+        nombre = QLabel(d["nombre"])
+        nombre.setStyleSheet(css_titulo(t))
+        nombre.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        sub = QLabel(subtitulo_html(d, con_valor=False))
+        sub.setTextFormat(Qt.RichText)
+        sub.setStyleSheet(css_suave(t))
+        sub.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        centro.addWidget(nombre)
+        centro.addWidget(sub)
+        caja.addLayout(centro, 1)
+        caja.addWidget(IconoBateria(fraccion(d), color, carga))
+        valor = QLabel(texto)
+        valor.setStyleSheet(
+            f"color: {color}; font-size: 15px; font-weight: bold;"
+            "background: transparent;")
+        caja.addWidget(valor)
+        caja.addWidget(OjoVisible(clave_evento(d)))
+        return marco
+
+    def _fila_desconectada(self, d):
+        t = tema()
+        marco, caja = self._marco(t)
+        caja.addWidget(cuadro_icono(d, 40))
+        centro = QVBoxLayout()
+        centro.setSpacing(2)
+        nombre = QLabel(d["nombre"])
+        nombre.setStyleSheet(
+            f"color: {t.nombre_desc}; font-size: 14px; font-weight: bold;"
+            "background: transparent;")
+        nombre.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        detalle = "Desconectado"
+        if d["nivel"] is not None:
+            detalle += f" · último nivel {d['nivel']} %"
+        sub = QLabel(detalle)
+        sub.setStyleSheet(
+            f"color: {t.apagado}; font-size: 12px; background: transparent;")
+        sub.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        centro.addWidget(nombre)
+        centro.addWidget(sub)
+        caja.addLayout(centro, 1)
+        caja.addWidget(IconoBateria(fraccion(d), t.apagado))
+        valor = QLabel(f"{d['nivel']}%" if d["nivel"] is not None else "–")
+        valor.setStyleSheet(
+            f"color: {t.apagado}; font-size: 15px; font-weight: bold;"
+            "background: transparent;")
+        caja.addWidget(valor)
+        caja.addWidget(OjoVisible(clave_evento(d)))
+        return marco
+
+    # ----- contenido -----
+    def _texto_cab_desc(self):
+        flecha = "▾" if self._desc_abierto else "▸"
+        self._cab_desc.setText(f"{flecha} Desconectados ({self._n_desc})")
+
+    def _alternar_desc(self):
+        self._desc_abierto = not self._desc_abierto
+        self._texto_cab_desc()
+        self._cont_desc.setVisible(self._desc_abierto)
+        self._ajustar()
+        self._colocar()
+
+    def actualizar(self, conectados, desconectados):
+        t = tema()
+        self._ultimo = (conectados, desconectados)
+        vaciar(self._lista)
+        n = len(conectados)
+        if n == 0:
+            self._sub.setText("Ningún dispositivo conectado")
+            ninguno = QLabel("Ninguno")
+            ninguno.setStyleSheet(
+                f"color: {t.apagado}; font-size: 12px; background: transparent;")
+            self._lista.addWidget(ninguno)
+        else:
+            s = "" if n == 1 else "s"
+            self._sub.setText(f"{n} dispositivo{s} conectado{s}")
+        for d in conectados:
+            self._lista.addWidget(self._fila(d))
+
+        vaciar(self._lista_desc)
+        self._n_desc = len(desconectados)
+        for d in desconectados:
+            self._lista_desc.addWidget(self._fila_desconectada(d))
+        hay = self._n_desc > 0
+        self._texto_cab_desc()
+        self._cab_desc.setVisible(hay)
+        self._cont_desc.setVisible(hay and self._desc_abierto)
+
+        self._ajustar()
+        if self.isVisible():
+            self._colocar()
+
+    # ----- posición -----
+    def _colocar(self):
+        g = QApplication.primaryScreen().geometry()
+        x = self._x if self._x is not None else g.right() - self.width() - 8
+        x = max(g.left() + 8, min(x, g.right() - self.width() - 8))
+        self.move(int(x), int(arriba_de_la_barra() - self.height() - 8))
+
+    def _reponer(self):
+        # Se repite tras mostrarse por si Windows cambia el tamaño al abrir.
+        if not self.isVisible():
+            return
+        self._ajustar()
+        self._colocar()
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        if self.isVisible() and self._x is not None:
+            self._colocar()
+
+    def abrir(self):
+        # Evita que el clic que acaba de cerrar el panel lo reabra.
+        if time.monotonic() - self._cerrado < 0.3:
+            return
+        self._x = QCursor.pos().x() - ANCHO_PANEL // 2
+        self._ajustar()
+        self._colocar()
+        self.show()
+        self.activateWindow()
+        QTimer.singleShot(0, self._reponer)
+        QTimer.singleShot(80, self._reponer)
+
+    def hideEvent(self, e):
+        self._cerrado = time.monotonic()
+        super().hideEvent(e)
+
+    def paintEvent(self, _):
+        pintar_fondo(self)
+
+
+class IndicadorClicable(Indicador):
+    clicado = Signal()
+    entrado = Signal()
+    salido = Signal()
+
+    def enterEvent(self, e):
+        self.entrado.emit()
+        super().enterEvent(e)
+
+    def leaveEvent(self, e):
+        self.salido.emit()
+        super().leaveEvent(e)
+
+    def mouseReleaseEvent(self, e):
+        if e.button() == Qt.LeftButton:
+            self.clicado.emit()
+
+
+class BandejaClicable(Bandeja):
+    clicado = Signal()
+
+    def _crear(self, icono_):
+        ti, menu = super()._crear(icono_)
+        ti.activated.connect(self._al_activar)
+        return ti, menu
+
+    def _al_activar(self, motivo):
+        if motivo == QSystemTrayIcon.Trigger:
+            self.clicado.emit()
+
+
+def clave_evento(d):
+    """Identifica el dispositivo; el mando es el mismo por cable o Bluetooth."""
+    nombre = d["nombre"].lower()
+    if d["tipo"] == "mando" or "xbox" in nombre or "controller" in nombre:
+        return "mando"
+    return f"{d['tipo']}|{d['nombre']}"
+
+
+class Distribuidor(QObject):
+    """Reparte cada lectura: conectados a todo, desconectados solo al panel."""
+
+    def __init__(self, bandeja, ventana, tarjeta, panel, aviso):
+        super().__init__()
+        self._bandeja = bandeja
+        self._ventana = ventana
+        self._tarjeta = tarjeta
+        self._panel = panel
+        self._aviso = aviso
+        self._ultima = None
+        self._actual = None
+        self._avisados = set()
+        self._claves = None          # dispositivos conectados en la lectura previa
+        self._ausentes = set()
+        self._nombres = {}
+
+    def _eventos(self, lista):
+        conectados = {clave_evento(d): d["nombre"]
+                      for d in lista if d.get("conectado", True)}
+        actuales = set(conectados)
+        self._nombres.update(conectados)
+        if self._claves is None:     # la primera lectura solo fija la base
+            self._claves = set(actuales)
+            return
+        nuevos = actuales - self._claves
+        ausentes = self._claves - actuales
+        # Una retirada solo cuenta si se repite en dos lecturas seguidas.
+        confirmados = ausentes & self._ausentes
+        self._ausentes = ausentes
+        self._claves -= confirmados
+        self._claves |= nuevos
+        for c in sorted(nuevos):
+            self.evento("conectado", self._nombres.get(c, c))
+        for c in sorted(confirmados):
+            self.evento("retirado", self._nombres.get(c, c))
+
+    def evento(self, tipo, nombre=None):
+        if AJ.get("sonido"):
+            reproducir(tipo)
+        if AJ.get("efecto") == "parpadeo":
+            self._ventana.parpadear()
+        if nombre and AJ.get("avisar_conexion"):
+            titulo = ("Dispositivo conectado" if tipo == "conectado"
+                      else "Dispositivo desconectado")
+            self._aviso.mostrar(titulo, nombre, tipo)
+
+    def probar(self):
+        self.evento("conectado", "Dispositivo de prueba")
+
+    def _avisos(self, lista):
+        umbral = AJ.get("umbral_bajo")
+        for d in lista:
+            if not d.get("conectado", True):
+                continue
+            if d["nivel"] is None or d["nivel"] < 0:
+                continue
+            clave = f"{d['tipo']}|{d['nombre']}"
+            if d["estado"] == "Cargando" or d["nivel"] > umbral + 3:
+                self._avisados.discard(clave)   # se rearma el aviso
+                continue
+            if d["nivel"] <= umbral and clave not in self._avisados:
+                self._avisados.add(clave)
+                if AJ.get("notificar_bateria_baja"):
+                    self._aviso.mostrar("Batería baja",
+                                        f"{d['nombre']}: {d['nivel']}%")
+
+    @Slot(list)
+    def repartir(self, lista):
+        self._eventos(lista)
+        self._avisos(lista)
+        if lista == self._ultima:      # nada ha cambiado: no se redibuja
+            return
+        self._ultima = [dict(d) for d in lista]
+        self._actual = self._ultima
+        conectados = [d for d in lista if d.get("conectado", True)]
+        desconectados = [d for d in lista if not d.get("conectado", True)]
+        ocultos = set(AJ.get("ocultos"))
+        visibles = [d for d in conectados if clave_evento(d) not in ocultos]
+        self._bandeja.actualizar(conectados)
+        self._ventana.mostrar(visibles)
+        self._tarjeta.actualizar(conectados)
+        self._panel.actualizar(conectados, desconectados)
+
+    def releer(self):
+        """Vuelve a pintar con la última lectura (p. ej. si cambia el tema)."""
+        if self._actual is None:
+            return
+        lista = [dict(d) for d in self._actual]
+        self._ultima = None
+        self.repartir(lista)
+
+
+def main():
+    app = QApplication(sys.argv)
+    app.setQuitOnLastWindowClosed(False)
+    if not QSystemTrayIcon.isSystemTrayAvailable():
+        print("La bandeja del sistema no está disponible.")
+        sys.exit(1)
+
+    lector = Lector()
+    bandeja = BandejaClicable(lector)
+    seguidor = SeguidorInicio()
+    ventana = IndicadorClicable(lector)
+    panel = Panel(lector)
+    tarjeta = Tarjeta()
+    aviso = Aviso()
+    distribuidor = Distribuidor(bandeja, ventana, tarjeta, panel, aviso)
+
+    # Pequeña espera antes de enseñar la tarjeta, para evitar parpadeos.
+    espera = QTimer()
+    espera.setSingleShot(True)
+    espera.setInterval(250)
+    espera.timeout.connect(lambda: tarjeta.mostrar_sobre(ventana))
+
+    def ocultar_tarjeta():
+        espera.stop()
+        tarjeta.hide()
+
+    def al_cambiar_ajuste(clave):
+        if clave == "mostrar_indicador":
+            ventana.setVisible(AJ.get("mostrar_indicador"))
+            ocultar_tarjeta()
+        elif clave in ("umbral_bajo", "ocultos"):
+            distribuidor.releer()
+        elif clave == "opacidad":
+            for w in (ventana, tarjeta, panel):
+                w.update()
+        elif clave in ("tema", "acento", "estilo", "efecto",
+                       "color_alta", "color_media", "color_baja"):
+            distribuidor.releer()
+            QTimer.singleShot(0, panel.reconstruir)   # tras el clic actual
+            ventana.update()
+            tarjeta.update()
+
+    AJ.cambiado.connect(al_cambiar_ajuste)
+    EV.probar.connect(distribuidor.probar)
+    lector.nuevos.connect(distribuidor.repartir)
+    seguidor.posicion.connect(ventana.al_cambiar_inicio)
+    ventana.entrado.connect(espera.start)
+    ventana.salido.connect(ocultar_tarjeta)
+    ventana.clicado.connect(ocultar_tarjeta)
+    ventana.clicado.connect(panel.abrir)
+    bandeja.clicado.connect(panel.abrir)
+    app.aboutToQuit.connect(lector.parar)
+    app.aboutToQuit.connect(seguidor.parar)
+    app.aboutToQuit.connect(ventana.cerrar_hook)
+
+    bandeja.actualizar([{"nombre": "Leyendo…", "tipo": "otro", "nivel": None,
+                         "nivel_texto": None, "estado": "…", "vacio": True}])
+    if AJ.get("mostrar_indicador"):
+        ventana.show()
+    lector.iniciar()
+    seguidor.iniciar()
+    sys.exit(app.exec())
+
+
+if __name__ == "__main__":
+    main()
