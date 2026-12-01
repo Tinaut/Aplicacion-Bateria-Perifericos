@@ -94,5 +94,3 @@ Los ajustes se guardan en `%APPDATA%\BateriaPerifericos\ajustes.json`.
 ## Autor
 
 Jorge Tinaut Vázquez
-
-Licencia: sin definir todavía.
