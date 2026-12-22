@@ -1,0 +1,6 @@
+PySide6
+uiautomation
+
+# Solo para generar el icono y el .exe (ver README):
+# pillow
+# pyinstaller
