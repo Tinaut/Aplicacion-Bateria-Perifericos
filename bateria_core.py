@@ -1,11 +1,14 @@
 import ctypes
+from ctypes import wintypes
 import glob
 import json
 import os
+import re
 import shutil
 import subprocess
 import threading
 import time
+import uuid
 
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 BT_CADA_S = 20            # cada cuántos segundos se relee Bluetooth
@@ -127,39 +130,132 @@ def _mandos():
 
 
 # ---------- Bluetooth: dispositivos emparejados (conectados o no) ----------
-# Filtro 'DEV_': solo dispositivos reales, no servicios. Tarda ~4 s.
-_PS = r"""
-[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
-$bat = '{104EA319-6EE2-4701-BD47-8DDBF425BBE5} 2'
-$con = '{83DA6326-97A6-4088-9453-A1923F573B29} 15'
-$bth = @(Get-PnpDevice -ErrorAction SilentlyContinue | Where-Object {
-    $_.InstanceId -like 'BTH*'
-})
-$gattBat = @($bth | Where-Object {
-    $_.InstanceId -like 'BTHLEDevice\{0000180F-*'
-})
-@($bth | Where-Object {
-    $_.InstanceId -like 'BTHENUM\DEV_*' -or $_.InstanceId -like 'BTHLE\DEV_*' } |
-  ForEach-Object {
-    $b = Get-PnpDeviceProperty -InstanceId $_.InstanceId -KeyName $bat -ErrorAction SilentlyContinue
-    $nivel = $b.Data
-    if ($nivel -eq $null -and $_.InstanceId -match '([0-9A-Fa-f]{12})') {
-        $mac = $matches[1]
-        $nodo = $gattBat | Where-Object { $_.InstanceId -like "*$mac*" } | Select-Object -First 1
-        if ($nodo) {
-            $bg = Get-PnpDeviceProperty -InstanceId $nodo.InstanceId -KeyName $bat -ErrorAction SilentlyContinue
-            $nivel = $bg.Data
-        }
-    }
-    $c = Get-PnpDeviceProperty -InstanceId $_.InstanceId -KeyName $con -ErrorAction SilentlyContinue
-    [pscustomobject]@{
-        Id = $_.InstanceId
-        Nombre = $_.FriendlyName
-        Bateria = $nivel
-        Conectado = [bool]($c.Data -eq $true)
-    }
-  }) | ConvertTo-Json
-"""
+# Lectura directa vía Win32 SetupAPI (sin abrir powershell.exe).
+class _GUID(ctypes.Structure):
+    _fields_ = [
+        ("Data1", wintypes.DWORD),
+        ("Data2", wintypes.WORD),
+        ("Data3", wintypes.WORD),
+        ("Data4", ctypes.c_ubyte * 8),
+    ]
+
+    @classmethod
+    def desde_str(cls, texto):
+        u = uuid.UUID(texto)
+        return cls(u.time_low, u.time_mid, u.time_hi_version,
+                   (ctypes.c_ubyte * 8)(*u.bytes[8:]))
+
+
+class _DEVPROPKEY(ctypes.Structure):
+    _fields_ = [("fmtid", _GUID), ("pid", wintypes.ULONG)]
+
+
+class _SP_DEVINFO_DATA(ctypes.Structure):
+    _fields_ = [
+        ("cbSize", wintypes.DWORD),
+        ("ClassGuid", _GUID),
+        ("DevInst", wintypes.DWORD),
+        ("Reserved", ctypes.c_void_p),
+    ]
+
+
+_KEY_BAT = _DEVPROPKEY(_GUID.desde_str("{104EA319-6EE2-4701-BD47-8DDBF425BBE5}"), 2)
+_KEY_CON = _DEVPROPKEY(_GUID.desde_str("{83DA6326-97A6-4088-9453-A1923F573B29}"), 15)
+_KEY_NOMBRE = _DEVPROPKEY(_GUID.desde_str("{A45C254E-DF1C-4EFD-8020-67D146A850E0}"), 14)
+
+_DIGCF_ALLCLASSES = 0x04
+_INVALID_HANDLE = wintypes.HANDLE(-1).value
+_RE_MAC = re.compile(r"([0-9A-Fa-f]{12})")
+
+
+def _setupapi():
+    api = ctypes.windll.setupapi
+    if getattr(api, "_bt_configurado", False):
+        return api
+    api.SetupDiGetClassDevsW.argtypes = [
+        ctypes.POINTER(_GUID), wintypes.LPCWSTR, wintypes.HWND, wintypes.DWORD]
+    api.SetupDiGetClassDevsW.restype = wintypes.HANDLE
+    api.SetupDiEnumDeviceInfo.argtypes = [
+        wintypes.HANDLE, wintypes.DWORD, ctypes.POINTER(_SP_DEVINFO_DATA)]
+    api.SetupDiEnumDeviceInfo.restype = wintypes.BOOL
+    api.SetupDiGetDeviceInstanceIdW.argtypes = [
+        wintypes.HANDLE, ctypes.POINTER(_SP_DEVINFO_DATA),
+        wintypes.LPWSTR, wintypes.DWORD, ctypes.POINTER(wintypes.DWORD)]
+    api.SetupDiGetDeviceInstanceIdW.restype = wintypes.BOOL
+    api.SetupDiGetDevicePropertyW.argtypes = [
+        wintypes.HANDLE, ctypes.POINTER(_SP_DEVINFO_DATA),
+        ctypes.POINTER(_DEVPROPKEY), ctypes.POINTER(wintypes.ULONG),
+        ctypes.c_void_p, wintypes.DWORD, ctypes.POINTER(wintypes.DWORD),
+        wintypes.DWORD]
+    api.SetupDiGetDevicePropertyW.restype = wintypes.BOOL
+    api.SetupDiDestroyDeviceInfoList.argtypes = [wintypes.HANDLE]
+    api.SetupDiDestroyDeviceInfoList.restype = wintypes.BOOL
+    api._bt_configurado = True
+    return api
+
+
+def _leer_prop_dev(api, h_dev, dev_info, key):
+    ptype = wintypes.ULONG()
+    req = wintypes.DWORD()
+    buf = (ctypes.c_ubyte * 512)()
+    ok = api.SetupDiGetDevicePropertyW(
+        h_dev, ctypes.byref(dev_info), ctypes.byref(key),
+        ctypes.byref(ptype), buf, 512, ctypes.byref(req), 0)
+    if not ok:
+        return None
+    t = ptype.value
+    if t == 3:     # DEVPROP_TYPE_BYTE
+        return int(buf[0])
+    if t == 6:     # DEVPROP_TYPE_INT32
+        return int(ctypes.c_int32.from_buffer(buf).value)
+    if t == 7:     # DEVPROP_TYPE_UINT32
+        return int(ctypes.c_uint32.from_buffer(buf).value)
+    if t == 17:    # DEVPROP_TYPE_BOOLEAN
+        return buf[0] != 0
+    if t == 18:    # DEVPROP_TYPE_STRING
+        return ctypes.wstring_at(buf)
+    return None
+
+
+def _enumerar_bt_setupapi():
+    api = _setupapi()
+    h_dev = api.SetupDiGetClassDevsW(None, None, None, _DIGCF_ALLCLASSES)
+    if not h_dev or h_dev == _INVALID_HANDLE:
+        return []
+    devs = []
+    gatt_bat = {}
+    try:
+        dev_info = _SP_DEVINFO_DATA(cbSize=ctypes.sizeof(_SP_DEVINFO_DATA))
+        buf_id = ctypes.create_unicode_buffer(512)
+        idx = 0
+        while api.SetupDiEnumDeviceInfo(h_dev, idx, ctypes.byref(dev_info)):
+            idx += 1
+            if not api.SetupDiGetDeviceInstanceIdW(
+                    h_dev, ctypes.byref(dev_info), buf_id, 512, None):
+                continue
+            iid = buf_id.value
+            if iid.startswith("BTHLEDEVICE\\{0000180F-") or iid.startswith("BTHLEDevice\\{0000180F-"):
+                bat = _leer_prop_dev(api, h_dev, dev_info, _KEY_BAT)
+                if bat is not None:
+                    m = _RE_MAC.search(iid)
+                    if m:
+                        gatt_bat[m.group(1).upper()] = bat
+            elif iid.startswith("BTHENUM\\DEV_") or iid.startswith("BTHLE\\DEV_"):
+                devs.append({
+                    "Id": iid,
+                    "Nombre": _leer_prop_dev(api, h_dev, dev_info, _KEY_NOMBRE),
+                    "Bateria": _leer_prop_dev(api, h_dev, dev_info, _KEY_BAT),
+                    "Conectado": bool(_leer_prop_dev(api, h_dev, dev_info, _KEY_CON) is True),
+                })
+    finally:
+        api.SetupDiDestroyDeviceInfoList(h_dev)
+
+    for d in devs:
+        if d["Bateria"] is None:
+            m = _RE_MAC.search(d["Id"])
+            if m and m.group(1).upper() in gatt_bat:
+                d["Bateria"] = gatt_bat[m.group(1).upper()]
+    return devs
 
 
 def _es_mando_bt(d):
@@ -169,10 +265,7 @@ def _es_mando_bt(d):
 
 def _bluetooth():
     try:
-        r = subprocess.run(["powershell", "-NoProfile", "-Command", _PS],
-                           capture_output=True, text=True, encoding="utf-8",
-                           timeout=15, creationflags=NO_WINDOW)
-        datos = json.loads(r.stdout.strip()) if r.stdout.strip() else []
+        datos = _enumerar_bt_setupapi()
     except Exception:
         return []
     if isinstance(datos, dict):

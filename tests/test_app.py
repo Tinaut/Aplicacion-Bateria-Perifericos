@@ -28,13 +28,12 @@ _APP = QApplication.instance() or QApplication(sys.argv)
 
 class TestBateriaCore(unittest.TestCase):
     def test_bluetooth_nombre_nulo_y_conectado_sin_bateria(self):
-        salida_ps = json.dumps([
+        salida_bt = [
             {"Id": "BTHLE\\DEV_1", "Nombre": None, "Bateria": 80, "Conectado": True},
             {"Id": "BTHENUM\\DEV_2", "Nombre": "Auriculares BT", "Bateria": None, "Conectado": True},
             {"Id": "BTHLE\\DEV_3", "Nombre": "Raton BT", "Bateria": 45, "Conectado": False},
-        ])
-        mock_res = MagicMock(stdout=salida_ps)
-        with patch("bateria_core.subprocess.run", return_value=mock_res):
+        ]
+        with patch("bateria_core._enumerar_bt_setupapi", return_value=salida_bt):
             res = bateria_core._bluetooth()
 
         self.assertEqual(len(res), 3)
