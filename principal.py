@@ -23,8 +23,8 @@ from ajustes import AJ, inicio_activado, poner_inicio, sincronizar_inicio
 from bandeja import Bandeja, Lector
 from bateria_core import buscar_headsetcontrol
 from iconos import ICONOS_DISPONIBLES, dibujar_icono, dibujar_logo, tipo_icono
-from indicador import (ALERTA, VERDE_CARGA, Indicador, ItemDispositivo,
-                       SeguidorInicio, en_pantalla_completa, rect_barra,
+from indicador import (ALERTA, FRACCION_NIVELES, VERDE_CARGA, Indicador,
+                       ItemDispositivo, SeguidorInicio, en_pantalla_completa,
                        texto_y_color)
 from temas import (ACENTOS, ESTILOS, PALETA_NIVELES, TEMAS,
                    aplicar_estilo_dialogo, aplicar_estilo_menu, pintar_fondo,
@@ -36,7 +36,6 @@ MARGEN_SCROLL = 12            # hueco fijo a la derecha para la barra de scroll
 ANCHO_TARJETA = 310
 ANCHO_AVISO = 340
 SEGUNDOS_AVISO = 8
-FRACCION_NIVELES = {"Lleno": 1.0, "Medio": 0.6, "Bajo": 0.3, "Muy bajo": 0.1}
 
 
 # ---------- Textos y utilidades ----------
@@ -51,17 +50,6 @@ def conexion(d):
     return ""
 
 
-def subtitulo(d):
-    partes = [d["estado"]]
-    c = conexion(d)
-    if c and c != d["estado"]:
-        partes.append(c)
-    uc = d.get("ultima_carga")
-    if uc:
-        partes.append(f"carga {uc}")
-    return " · ".join(partes)
-
-
 def subtitulo_html(d, con_valor=True):
     """Subtítulo con el valor delante (opcional) y 'Cargando' en verde."""
     texto, color = texto_y_color(d)
@@ -69,7 +57,8 @@ def subtitulo_html(d, con_valor=True):
     if con_valor and d["estado"] != "Cargando" and (d["nivel"] is not None or d["nivel_texto"]):
         partes.append(f'<span style="color:{color};">{texto}</span>')
     if d["estado"] == "Cargando":
-        partes.append(f'<span style="color:{VERDE_CARGA};">⚡ Cargando</span>')
+        etiqueta = "⚡ Cargando" if con_valor else "⚡ En carga"
+        partes.append(f'<span style="color:{VERDE_CARGA};">{etiqueta}</span>')
     else:
         partes.append(d["estado"])
     c = conexion(d)
@@ -293,16 +282,6 @@ def _animar_entrada(widget, duracion=140):
     anim.setEasingCurve(QEasingCurve.OutCubic)
     widget._anim_entrada = anim
     anim.start()
-
-
-def arriba_de_la_barra():
-    """Coordenada y (lógica) del borde superior de la barra de tareas."""
-    pantalla = QApplication.primaryScreen()
-    ratio = pantalla.devicePixelRatio()
-    barra = rect_barra()
-    if barra:
-        return barra[1] / ratio
-    return pantalla.geometry().bottom() - 48
 
 
 # ---------- Controles de la pestaña General y Diseño ----------
@@ -1610,18 +1589,12 @@ def _registrar_historial(lista):
             continue
         clave = clave_evento(d)
         nivel = int(d["nivel"])
-        reg = dict(hist.get(clave, {}))
-        puntos = list(reg.get("puntos", []))
         if nivel >= 98 or (d.get("estado") == "Cargando" and nivel >= 95):
+            reg = dict(hist.get(clave, {}))
             if reg.get("ultima_carga") != ahora:
                 reg["ultima_carga"] = ahora
+                hist[clave] = reg
                 cambio = True
-        if not puntos or puntos[-1][1] != nivel:
-            puntos.append([ahora, nivel])
-            reg["puntos"] = puntos[-24:]
-            cambio = True
-        if cambio:
-            hist[clave] = reg
     if cambio:
         AJ.set("historial", hist)
 

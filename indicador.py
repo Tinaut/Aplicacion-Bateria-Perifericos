@@ -43,14 +43,6 @@ def texto_y_color(d):
     return d["estado"], t.texto     # "Por cable"...
 
 
-def rect_barra():
-    """Posición de la barra de tareas en píxeles físicos, o None."""
-    hwnd = ctypes.windll.user32.FindWindowW("Shell_TrayWnd", None)
-    r = wintypes.RECT()
-    if hwnd and ctypes.windll.user32.GetWindowRect(hwnd, ctypes.byref(r)):
-        return r.left, r.top, r.right, r.bottom
-    return None
-
 class _MONITORINFOEX(ctypes.Structure):
     _fields_ = [("cbSize", wintypes.DWORD), ("rcMonitor", wintypes.RECT),
                 ("rcWork", wintypes.RECT), ("dwFlags", wintypes.DWORD),
@@ -246,32 +238,6 @@ def boton_inicio_visible(tray_hwnd, rect_inicio, ignorar_hwnds=()):
         if clase.value not in CLASES_INICIO:
             return False
     return True
-
-
-def barra_de_tareas_visible():
-    """False si hay una ventana a pantalla completa en el monitor de la
-    barra principal o si la barra está oculta (ocultar automáticamente)."""
-    u = _user32
-    barra = u.FindWindowW("Shell_TrayWnd", None)
-    if not barra:
-        return True
-    if not u.IsWindowVisible(barra):
-        return False
-    mon, info = _info_monitor(barra)
-    if not info:
-        return True
-    m = info.rcMonitor
-
-    rb = wintypes.RECT()
-    if u.GetWindowRect(barra, ctypes.byref(rb)):
-        ancho = min(rb.right, m.right) - max(rb.left, m.left)
-        alto = min(rb.bottom, m.bottom) - max(rb.top, m.top)
-        if min(ancho, alto) < 8:
-            return False
-
-    return not _hay_pantalla_completa_en(mon, m)
-
-
 
 
 class SeguidorInicio(QObject):

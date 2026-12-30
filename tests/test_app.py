@@ -381,7 +381,6 @@ class TestIconos(unittest.TestCase):
             ])
         self.assertIn("auriculares|Cascos", hist_mem)
         self.assertIn("ultima_carga", hist_mem["auriculares|Cascos"])
-        self.assertEqual(hist_mem["auriculares|Cascos"]["puntos"][-1][1], 100)
 
     def test_item_dispositivo_modo_compacto_reduce_ancho(self):
         dev = {"nombre": "Cascos", "tipo": "auriculares", "nivel": 50,
@@ -633,7 +632,6 @@ class TestIconos(unittest.TestCase):
             ])
         self.assertIn("auriculares|Cascos", hist_mem)
         self.assertIn("ultima_carga", hist_mem["auriculares|Cascos"])
-        self.assertEqual(hist_mem["auriculares|Cascos"]["puntos"][-1][1], 100)
 
     def test_item_dispositivo_modo_compacto_reduce_ancho(self):
         dev = {"nombre": "Cascos", "tipo": "auriculares", "nivel": 50,

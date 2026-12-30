@@ -1,8 +1,6 @@
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QPainterPath, QPen
 
-AZUL_ICONO = "#2F8CF0"
-GRIS_APAGADO = "#6E6E6E"
 MOVILES = ("redmi", "xiaomi", "poco", "iphone", "galaxy", "samsung", "pixel",
            "huawei", "honor", "oneplus", "oppo", "realme", "motorola",
            "móvil", "movil")
