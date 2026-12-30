@@ -278,6 +278,18 @@ class TestPanelYSeguidor(unittest.TestCase):
             menu.close()
             dlg.close()
 
+    def test_indicador_no_se_pone_encima_si_hay_menu_abierto(self):
+        lector = MagicMock()
+        ind = indicador.Indicador(lector)
+        try:
+            ind._en_menu = True
+            with patch.object(indicador._user32, "SetWindowPos") as mock_swp:
+                ind._al_frente()
+            mock_swp.assert_not_called()
+        finally:
+            ind.cerrar_hook()
+            ind.close()
+
 
 class TestIntegracionWindows(unittest.TestCase):
     def test_lectura_real_y_barras_windows(self):
@@ -491,6 +503,18 @@ class TestPanelYSeguidor(unittest.TestCase):
         finally:
             menu.close()
             dlg.close()
+
+    def test_indicador_no_se_pone_encima_si_hay_menu_abierto(self):
+        lector = MagicMock()
+        ind = indicador.Indicador(lector)
+        try:
+            ind._en_menu = True
+            with patch.object(indicador._user32, "SetWindowPos") as mock_swp:
+                ind._al_frente()
+            mock_swp.assert_not_called()
+        finally:
+            ind.cerrar_hook()
+            ind.close()
 
 
 class TestIntegracionWindows(unittest.TestCase):

@@ -420,6 +420,7 @@ class Indicador(QWidget):
         self._inicios = []        # lista de (tray_hwnd, (l, t, r, b))
         self._objetivo = None     # (tray_hwnd, rect_inicio) activo
         self._colocando = False
+        self._en_menu = False
         self._etiquetas = []
 
         # Destello al conectar o retirar un dispositivo
@@ -614,7 +615,9 @@ class Indicador(QWidget):
         return self.isVisible()
 
     def _al_frente(self):
-        if self._cerrando:
+        if self._cerrando or self._en_menu:
+            return
+        if QApplication.activePopupWidget() is not None:
             return
         try:
             if not self._revisar_visibilidad():
@@ -681,7 +684,12 @@ class Indicador(QWidget):
         menu.addAction("Actualizar ahora", self._lector.actualizar_ya)
         menu.addSeparator()
         menu.addAction("Salir", self._al_salir)
-        menu.exec(e.globalPos())
+        self._en_menu = True
+        try:
+            menu.raise_()
+            menu.exec(e.globalPos())
+        finally:
+            self._en_menu = False
 
 
 def main():
