@@ -1087,12 +1087,12 @@ class Panel(QWidget):
             "Muestra la batería interna del portátil si dispone de una.",
             sw_sis))
 
-        atajo_lbl = QLabel("Ctrl + Alt + B")
-        atajo_lbl.setStyleSheet(css_titulo(t, 13))
+        sw_atajo = Interruptor(AJ.get("atajo_activo"))
+        sw_atajo.toggled.connect(lambda v: AJ.set("atajo_activo", bool(v)))
         lay.addWidget(fila_ajuste(
-            "Atajo de teclado",
+            "Atajo global (Ctrl + Alt + B)",
             "Abre o cierra el panel desde cualquier aplicación.",
-            atajo_lbl))
+            sw_atajo))
 
         lay.addWidget(self._crear_fila_headset(t))
 
@@ -1655,12 +1655,21 @@ class AtajoGlobal(QAbstractNativeEventFilter):
     ID_ATAJO = 1
     WM_HOTKEY = 0x0312
 
-    def __init__(self, al_pulsar):
+    def __init__(self, al_pulsar, activo=True):
         super().__init__()
         self._al_pulsar = al_pulsar
-        self._registrado = bool(
-            ctypes.windll.user32.RegisterHotKey(None, self.ID_ATAJO, 0x0003, 0x42)
-        )
+        self._registrado = False
+        self.set_activo(activo)
+
+    def set_activo(self, activo):
+        activo = bool(activo)
+        if activo and not self._registrado:
+            self._registrado = bool(
+                ctypes.windll.user32.RegisterHotKey(None, self.ID_ATAJO, 0x0003, 0x42)
+            )
+        elif not activo and self._registrado:
+            ctypes.windll.user32.UnregisterHotKey(None, self.ID_ATAJO)
+            self._registrado = False
 
     def nativeEventFilter(self, event_type, message):
         if event_type in (b"windows_generic_MSG", b"windows_dispatcher_MSG"):
@@ -1926,10 +1935,14 @@ def main():
         QApplication.quit()
         QTimer.singleShot(250, lambda: os._exit(0))
 
-    bandeja = BandejaClicable(lector, al_salir=cerrar_app)
+    bandeja = BandejaClicable(
+        lector, al_salir=cerrar_app,
+        al_mostrar_indicador=lambda: ventana.mostrar_ahora(),
+        indicador_pausado=lambda: time.monotonic() < ventana._oculto_hasta)
     panel = Panel(lector, al_salir=cerrar_app)
     atajo = AtajoGlobal(
-        lambda: panel.hide() if panel.isVisible() else panel.abrir(sobre=ventana))
+        lambda: panel.hide() if panel.isVisible() else panel.abrir(sobre=ventana),
+        activo=AJ.get("atajo_activo"))
     app.installNativeEventFilter(atajo)
     app.aboutToQuit.connect(atajo.quitar)
     ventana = IndicadorClicable(lector, esta_abierto=panel.isVisible,
@@ -1957,6 +1970,8 @@ def main():
             ocultar_tarjeta()
         elif clave == "mostrar_bateria_sistema":
             lector.actualizar_ya()
+        elif clave == "atajo_activo":
+            atajo.set_activo(AJ.get("atajo_activo"))
         elif clave in ("umbral_bajo", "ocultos", "bandeja_resumen",
                        "alias", "iconos_manuales", "orden",
                        "umbrales_dispositivos", "modo_compacto"):

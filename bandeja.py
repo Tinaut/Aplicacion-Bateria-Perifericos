@@ -120,22 +120,36 @@ class Lector(QObject):
 
 
 class Bandeja(QObject):
-    def __init__(self, lector, al_salir=None):
+    def __init__(self, lector, al_salir=None, al_mostrar_indicador=None,
+                 indicador_pausado=None):
         super().__init__()
         self._lector = lector
         self._al_salir = al_salir or QApplication.quit
+        self._al_mostrar_indicador = al_mostrar_indicador
+        self._indicador_pausado = indicador_pausado or (lambda: False)
         self._iconos = {}      # clave -> (QSystemTrayIcon, QMenu)
 
     def _crear(self, icono):
         menu = aplicar_estilo_menu(QMenu())
-        menu.aboutToShow.connect(lambda m=menu: aplicar_estilo_menu(m))
+        menu.aboutToShow.connect(lambda m=menu: self._actualizar_menu(m))
         menu.addAction("Actualizar ahora", self._lector.actualizar_ya)
+        if self._al_mostrar_indicador is not None:
+            act_mostrar = menu.addAction(
+                "Mostrar indicador ahora", self._al_mostrar_indicador)
+            act_mostrar.setVisible(bool(self._indicador_pausado()))
+            menu._act_mostrar_indicador = act_mostrar
         menu.addSeparator()
         menu.addAction("Salir", self._al_salir)
         ti = QSystemTrayIcon(icono, self)
         ti.setContextMenu(menu)
         ti.show()
         return ti, menu
+
+    def _actualizar_menu(self, menu):
+        aplicar_estilo_menu(menu)
+        act = getattr(menu, "_act_mostrar_indicador", None)
+        if act is not None:
+            act.setVisible(bool(self._indicador_pausado()))
 
     def _clave(self, d):
         if d.get("vacio"):
