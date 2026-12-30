@@ -12,7 +12,7 @@ from PySide6.QtWidgets import QApplication, QHBoxLayout, QLabel, QMenu, QWidget
 from ajustes import AJ
 from bandeja import Lector
 from iconos import dibujar_icono, tipo_icono
-from temas import color_nivel, pintar_fondo, tema
+from temas import aplicar_estilo_menu, color_nivel, pintar_fondo, tema
 
 HUECO = 14                # píxeles entre el indicador y el botón Inicio
 ALERTA = "#F5A623"
@@ -677,7 +677,7 @@ class Indicador(QWidget):
         pintar_fondo(self, total=True, destello=intensidad)
 
     def contextMenuEvent(self, e):
-        menu = QMenu(self)
+        menu = aplicar_estilo_menu(QMenu(self))
         menu.addAction("Actualizar ahora", self._lector.actualizar_ya)
         menu.addSeparator()
         menu.addAction("Salir", self._al_salir)

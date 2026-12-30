@@ -26,7 +26,8 @@ from iconos import ICONOS_DISPONIBLES, dibujar_icono, dibujar_logo, tipo_icono
 from indicador import (ALERTA, VERDE_CARGA, Indicador, ItemDispositivo,
                        SeguidorInicio, en_pantalla_completa, rect_barra,
                        texto_y_color)
-from temas import (ACENTOS, ESTILOS, PALETA_NIVELES, TEMAS, pintar_fondo,
+from temas import (ACENTOS, ESTILOS, PALETA_NIVELES, TEMAS,
+                   aplicar_estilo_dialogo, aplicar_estilo_menu, pintar_fondo,
                    tema)
 
 
@@ -1268,9 +1269,9 @@ class Panel(QWidget):
         clave = clave_evento(d)
 
         def abrir_menu():
-            menu = QMenu(self)
+            menu = aplicar_estilo_menu(QMenu(self))
             menu.addAction("Renombrar…", lambda: self._renombrar_disp(d, clave))
-            sub_ico = menu.addMenu("Cambiar icono")
+            sub_ico = aplicar_estilo_menu(menu.addMenu("Cambiar icono"))
             actual_ico = AJ.get("iconos_manuales").get(clave, "auto")
             for k_ico, nom_ico in ICONOS_DISPONIBLES:
                 act = sub_ico.addAction(nom_ico)
@@ -1293,9 +1294,13 @@ class Panel(QWidget):
 
     def _renombrar_disp(self, d, clave):
         actual = d["nombre"]
-        nuevo, ok = QInputDialog.getText(
-            self, "Renombrar dispositivo",
-            "Nombre personalizado (vacío para restaurar):", text=actual)
+        dlg = QInputDialog(self)
+        dlg.setWindowTitle("Renombrar dispositivo")
+        dlg.setLabelText("Nombre personalizado (vacío para restaurar):")
+        dlg.setTextValue(actual)
+        aplicar_estilo_dialogo(dlg)
+        ok = dlg.exec() == QInputDialog.Accepted
+        nuevo = dlg.textValue()
         QTimer.singleShot(0, self.abrir)
         if not ok:
             return
@@ -1334,10 +1339,16 @@ class Panel(QWidget):
     def _cambiar_umbral_disp(self, d, clave):
         umbrales = dict(AJ.get("umbrales_dispositivos"))
         actual = umbrales.get(clave, AJ.get("umbral_bajo"))
-        val, ok = QInputDialog.getInt(
-            self, "Umbral de batería baja",
-            f"Porcentaje para {d['nombre']} (0 = usar umbral global):",
-            int(actual), 0, 50, 1)
+        dlg = QInputDialog(self)
+        dlg.setWindowTitle("Umbral de batería baja")
+        dlg.setLabelText(
+            f"Porcentaje para {d['nombre']} (0 = usar umbral global):")
+        dlg.setInputMode(QInputDialog.IntInput)
+        dlg.setIntRange(0, 50)
+        dlg.setIntValue(int(actual))
+        aplicar_estilo_dialogo(dlg)
+        ok = dlg.exec() == QInputDialog.Accepted
+        val = dlg.intValue()
         QTimer.singleShot(0, self.abrir)
         if not ok:
             return

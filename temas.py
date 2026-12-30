@@ -90,3 +90,45 @@ def color_nivel(nivel, nivel_texto=None, umbral=None):
         clave = {"Lleno": "color_alta",
                  "Medio": "color_media"}.get(nivel_texto, "color_baja")
     return AJ.get(clave)
+
+
+def aplicar_estilo_menu(menu):
+    """Aplica a un QMenu los colores, bordes y acento del tema actual."""
+    t = tema()
+    borde = t.acento if t.estilo != "sin_bordes" else (
+        "#3A3A3A" if t.oscuro else "#D0D0D0")
+    menu.setAttribute(Qt.WA_TranslucentBackground)
+    menu.setWindowFlags(menu.windowFlags() | Qt.NoDropShadowWindowHint)
+    menu.setStyleSheet(
+        f"QMenu {{ background-color: {t.fondo}; color: {t.texto};"
+        f" border: 1.5px solid {borde}; border-radius: 8px; padding: 5px; }}"
+        "QMenu::item { padding: 6px 24px 6px 12px; border-radius: 6px;"
+        " font-size: 13px; background: transparent; }"
+        f"QMenu::item:selected {{ background-color: {t.hover}; }}"
+        f"QMenu::separator {{ height: 1px; background: {t.tabs_borde};"
+        " margin: 4px 8px; }}"
+        f"QMenu::indicator {{ width: 10px; height: 10px; margin-left: 6px;"
+        f" border-radius: 5px; border: 1.5px solid {t.suave}; }}"
+        f"QMenu::indicator:checked {{ background-color: {t.acento};"
+        f" border-color: {t.acento}; }}")
+    return menu
+
+
+def aplicar_estilo_dialogo(dlg):
+    """Aplica el tema actual a un QInputDialog."""
+    t = tema()
+    borde = t.acento if t.estilo != "sin_bordes" else t.tabs_borde
+    dlg.setStyleSheet(
+        f"QDialog {{ background-color: {t.fondo}; color: {t.texto};"
+        f" border: 1px solid {borde}; }}"
+        f"QLabel {{ color: {t.texto}; font-size: 13px; }}"
+        f"QLineEdit, QSpinBox {{ background-color: {t.fila}; color: {t.texto};"
+        f" border: 1.5px solid {t.tabs_borde}; border-radius: 6px;"
+        " padding: 5px 8px; font-size: 13px; }"
+        f"QLineEdit:focus, QSpinBox:focus {{ border-color: {t.acento}; }}"
+        f"QPushButton {{ background-color: {t.tabs}; color: {t.texto};"
+        f" border: 1.5px solid {t.tabs_borde}; border-radius: 6px;"
+        " padding: 5px 14px; font-size: 13px; }"
+        f"QPushButton:hover {{ background-color: {t.hover};"
+        f" border-color: {t.acento}; }}")
+    return dlg

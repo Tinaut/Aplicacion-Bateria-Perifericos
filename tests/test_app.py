@@ -13,7 +13,7 @@ sys.path.insert(0, str(ROOT))
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import QRect
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QInputDialog, QMenu
 
 import ajustes
 import bandeja
@@ -21,6 +21,7 @@ import bateria_core
 import iconos
 import indicador
 import principal
+import temas
 
 _APP = QApplication.instance() or QApplication(sys.argv)
 
@@ -266,6 +267,17 @@ class TestPanelYSeguidor(unittest.TestCase):
         finally:
             panel.close()
 
+    def test_menus_y_dialogos_tienen_estilo_del_tema(self):
+        menu = temas.aplicar_estilo_menu(QMenu())
+        dlg = temas.aplicar_estilo_dialogo(QInputDialog())
+        try:
+            self.assertIn("QMenu", menu.styleSheet())
+            self.assertIn("border-radius", menu.styleSheet())
+            self.assertIn("QDialog", dlg.styleSheet())
+        finally:
+            menu.close()
+            dlg.close()
+
 
 class TestIntegracionWindows(unittest.TestCase):
     def test_lectura_real_y_barras_windows(self):
@@ -468,6 +480,17 @@ class TestPanelYSeguidor(unittest.TestCase):
             salir_mock.assert_called_once()
         finally:
             panel.close()
+
+    def test_menus_y_dialogos_tienen_estilo_del_tema(self):
+        menu = temas.aplicar_estilo_menu(QMenu())
+        dlg = temas.aplicar_estilo_dialogo(QInputDialog())
+        try:
+            self.assertIn("QMenu", menu.styleSheet())
+            self.assertIn("border-radius", menu.styleSheet())
+            self.assertIn("QDialog", dlg.styleSheet())
+        finally:
+            menu.close()
+            dlg.close()
 
 
 class TestIntegracionWindows(unittest.TestCase):

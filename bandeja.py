@@ -7,6 +7,7 @@ from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 
 import bateria_core
 from ajustes import AJ
+from temas import aplicar_estilo_menu
 
 INTERVALO_S = 5           # cada cuántos segundos se leen las baterías
 AZUL, VERDE, GRIS, AMBAR = "#0078D4", "#107C10", "#5C5C5C", "#F5A623"
@@ -123,7 +124,8 @@ class Bandeja(QObject):
         self._iconos = {}      # clave -> (QSystemTrayIcon, QMenu)
 
     def _crear(self, icono):
-        menu = QMenu()
+        menu = aplicar_estilo_menu(QMenu())
+        menu.aboutToShow.connect(lambda m=menu: aplicar_estilo_menu(m))
         menu.addAction("Actualizar ahora", self._lector.actualizar_ya)
         menu.addSeparator()
         menu.addAction("Salir", self._al_salir)
