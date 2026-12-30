@@ -44,19 +44,24 @@ def pintar_fondo(widget, total=False, destello=False):
     t = tema()
     p = QPainter(widget)
     p.setRenderHint(QPainter.Antialiasing)
-    if t.estilo == "capsula":
-        radio = min(widget.width(), widget.height()) / 2 if total else 18
+    blur = bool(AJ.get("desenfoque_win11")) and not total
+    if blur:
+        radio = 8
+        zona = QRectF(widget.rect()).adjusted(0.75, 0.75, -0.75, -0.75)
     else:
-        radio = 8 if total else 10
-    zona = QRectF(widget.rect()).adjusted(2, 2, -2, -2)
-    # Sombra sutil exterior para separar la ventana del fondo (estilo Win11)
-    sombra = QColor(0, 0, 0, 55 if t.oscuro else 30)
-    p.setBrush(Qt.NoBrush)
-    p.setPen(QPen(sombra, 2.0))
-    p.drawRoundedRect(zona.adjusted(-0.8, -0.5, 0.8, 1.2), radio + 0.5, radio + 0.5)
+        if t.estilo == "capsula":
+            radio = min(widget.width(), widget.height()) / 2 if total else 18
+        else:
+            radio = 8 if total else 10
+        zona = QRectF(widget.rect()).adjusted(2, 2, -2, -2)
+        # Sombra sutil exterior para separar la ventana del fondo (estilo Win11)
+        sombra = QColor(0, 0, 0, 55 if t.oscuro else 30)
+        p.setBrush(Qt.NoBrush)
+        p.setPen(QPen(sombra, 2.0))
+        p.drawRoundedRect(zona.adjusted(-0.8, -0.5, 0.8, 1.2), radio + 0.5, radio + 0.5)
 
     fondo = QColor(t.fondo)
-    opacidad = min(t.opacidad, 0.48) if AJ.get("desenfoque_win11") else t.opacidad
+    opacidad = min(t.opacidad, 0.48) if blur else t.opacidad
     fondo.setAlphaF(opacidad)
     p.setBrush(fondo)
     if t.estilo == "sin_bordes":
@@ -148,8 +153,13 @@ def aplicar_desenfoque_win11(widget):
         oscuro = ctypes.c_int(1 if tema().oscuro else 0)
         dwmapi.DwmSetWindowAttribute(
             hwnd, 20, ctypes.byref(oscuro), ctypes.sizeof(oscuro))
+        activo = bool(AJ.get("desenfoque_win11"))
+        # 33 = DWMWA_WINDOW_CORNER_PREFERENCE: 2 = DWMWCP_ROUND, 0 = DWMWCP_DEFAULT
+        esquinas = ctypes.c_int(2 if activo else 0)
+        dwmapi.DwmSetWindowAttribute(
+            hwnd, 33, ctypes.byref(esquinas), ctypes.sizeof(esquinas))
         # 3 = DWMSBT_TRANSIENTWINDOW (Acrylic), 1 = DWMSBT_NONE
-        tipo = ctypes.c_int(3 if AJ.get("desenfoque_win11") else 1)
+        tipo = ctypes.c_int(3 if activo else 1)
         dwmapi.DwmSetWindowAttribute(
             hwnd, 38, ctypes.byref(tipo), ctypes.sizeof(tipo))
     except Exception:
