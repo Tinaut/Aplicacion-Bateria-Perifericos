@@ -35,14 +35,21 @@ class IconoAviso(QWidget):
             p.setPen(QColor("#1F1F1F"))
             p.drawText(QRectF(0, 14, 40, 22), Qt.AlignCenter, "!")
             return
-        color = VERDE_CARGA if self._tipo in ("conectado", "carga_completa") else "#8A8F98"
+        color = VERDE_CARGA if self._tipo in ("conectado", "carga_completa", "cargando") else "#8A8F98"
         p.setPen(Qt.NoPen)
         p.setBrush(QColor(color))
         p.drawEllipse(QRectF(4, 4, 32, 32))
         lapiz = QPen(QColor("#FFFFFF"), 4)
         lapiz.setCapStyle(Qt.RoundCap)
         p.setPen(lapiz)
-        if self._tipo in ("conectado", "carga_completa"):
+        if self._tipo == "cargando":
+            p.setPen(Qt.NoPen)
+            p.setBrush(QColor("#FFFFFF"))
+            p.drawPolygon(QPolygonF([
+                QPointF(22, 9), QPointF(13, 21), QPointF(19, 21),
+                QPointF(17, 31), QPointF(27, 18), QPointF(21, 18),
+            ]))
+        elif self._tipo in ("conectado", "carga_completa"):
             p.drawLine(QPointF(12, 21), QPointF(18, 27))
             p.drawLine(QPointF(18, 27), QPointF(29, 14))
         else:

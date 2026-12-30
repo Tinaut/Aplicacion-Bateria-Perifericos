@@ -299,8 +299,8 @@ class Panel(QWidget):
         sw_full.toggled.connect(
             lambda v: AJ.set("avisar_carga_completa", bool(v)))
         lay.addWidget(fila_ajuste(
-            "Avisos de carga completa",
-            "Avisa cuando un dispositivo que estaba cargando llega al 100%.",
+            "Avisos de carga",
+            "Avisa al empezar o dejar de cargar y al llegar al 100%.",
             sw_full))
 
         sw_con = Interruptor(AJ.get("avisar_conexion"))

@@ -455,11 +455,11 @@ class TestIconos(unittest.TestCase):
             "sonido": False,
         }
         with patch.object(ajustes.AJ, "get", side_effect=lambda k: prefs.get(k)):
-            # Mientras carga (incluso si el firmware reporta 100 o None) no dispara falso aviso
+            # Primera lectura mientras carga (incluso si reporta 100): no dispara aviso al arrancar
             dist._avisos([{"nombre": "Cascos", "tipo": "auriculares", "nivel": 100,
                           "nivel_texto": None, "estado": "Cargando", "conectado": True}])
             av.mostrar.assert_not_called()
-            # Al terminar la carga y pasar a En uso al 100%, sí avisa una vez
+            # Al terminar la carga y pasar a En uso al 100%, sí avisa Carga completa
             dist._avisos([{"nombre": "Cascos", "tipo": "auriculares", "nivel": 100,
                           "nivel_texto": None, "estado": "En uso", "conectado": True}])
             av.mostrar.assert_called_once()
@@ -469,12 +469,17 @@ class TestIconos(unittest.TestCase):
             dist._avisos([{"nombre": "Cascos", "tipo": "auriculares", "nivel": 100,
                           "nivel_texto": None, "estado": "En uso", "conectado": True}])
             av.mostrar.assert_called_once()
-            # Si carga con nivel None y se desconecta a media carga (60%), no avisa
+            # Otro dispositivo pasa de En uso -> Cargando -> En uso al 60%: avisa inicio y detención
+            dist._avisos([{"nombre": "Raton", "tipo": "bluetooth", "nivel": 55,
+                          "nivel_texto": None, "estado": "En uso", "conectado": True}])
             dist._avisos([{"nombre": "Raton", "tipo": "bluetooth", "nivel": None,
                           "nivel_texto": None, "estado": "Cargando", "conectado": True}])
+            self.assertEqual(av.mostrar.call_args[0][0], "Cargando")
+            self.assertEqual(av.mostrar.call_args[0][2], "cargando")
             dist._avisos([{"nombre": "Raton", "tipo": "bluetooth", "nivel": 60,
                           "nivel_texto": None, "estado": "En uso", "conectado": True}])
-            av.mostrar.assert_called_once()
+            self.assertEqual(av.mostrar.call_args[0][0], "Carga detenida")
+            self.assertEqual(av.mostrar.call_args[0][2], "retirado")
 
     def test_oculta_con_juego_d3d_y_window_from_point_nulo(self):
         info_mock = MagicMock()

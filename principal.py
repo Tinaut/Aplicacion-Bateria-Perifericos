@@ -143,6 +143,7 @@ class Distribuidor(QObject):
         self._actual = None
         self._avisados = set()
         self._cargando_prev = set()
+        self._cargando_conocido = {}
         self._carga_completa_avisados = set()
         self._claves = None          # dispositivos conectados en la lectura previa
         self._ausentes = set()
@@ -197,11 +198,46 @@ class Distribuidor(QObject):
         alias = AJ.get("alias") or {}
         silenciado = self._silenciado()
         for d in lista:
-            if not d.get("conectado", True):
-                continue
             clave = clave_evento(d)
+            if not d.get("conectado", True):
+                self._cargando_conocido.pop(clave, None)
+                continue
             nombre = alias.get(clave, d["nombre"])
             cargando = d["estado"] == "Cargando"
+            prev_cargando = self._cargando_conocido.get(clave)
+            self._cargando_conocido[clave] = cargando
+            if prev_cargando is False and cargando:
+                self._carga_completa_avisados.discard(clave)
+                if not silenciado and AJ.get("avisar_carga_completa"):
+                    if AJ.get("sonido"):
+                        reproducir("conectado")
+                    self._aviso.mostrar(
+                        "Cargando",
+                        f"{nombre}: carga iniciada",
+                        "cargando",
+                        pantalla=self._ventana.pantalla_actual())
+            elif prev_cargando is True and not cargando:
+                if d["nivel"] is not None and d["nivel"] >= 98:
+                    self._carga_completa_avisados.add(clave)
+                    if not silenciado and AJ.get("avisar_carga_completa"):
+                        if AJ.get("sonido"):
+                            reproducir("carga_completa")
+                        self._aviso.mostrar(
+                            "Carga completa",
+                            f"{nombre}: batería lista al {d['nivel']}%",
+                            "carga_completa",
+                            pantalla=self._ventana.pantalla_actual())
+                elif not silenciado and AJ.get("avisar_carga_completa"):
+                    if AJ.get("sonido"):
+                        reproducir("retirado")
+                    detalle = (f"{nombre}: carga detenida ({d['nivel']}%)"
+                               if d["nivel"] is not None and d["nivel"] >= 0
+                               else f"{nombre}: carga detenida")
+                    self._aviso.mostrar(
+                        "Carga detenida",
+                        detalle,
+                        "retirado",
+                        pantalla=self._ventana.pantalla_actual())
             if cargando:
                 self._cargando_prev.add(clave)
                 self._avisados.discard(clave)   # se rearma el aviso de batería baja
