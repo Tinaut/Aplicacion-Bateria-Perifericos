@@ -20,7 +20,10 @@ def es_mando(d):
 
 def es_bajo(d):
     if d["nivel"] is not None:
-        return d["nivel"] <= AJ.get("umbral_bajo")
+        umbral = d.get("umbral_bajo")
+        if umbral is None:
+            umbral = AJ.get("umbral_bajo")
+        return d["nivel"] <= umbral
     return d["nivel_texto"] in ("Bajo", "Muy bajo")
 
 

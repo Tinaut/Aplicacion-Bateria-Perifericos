@@ -67,10 +67,12 @@ PALETA_NIVELES = ["#34C759", "#F5A623", "#E5484D",
                   "#0078D4", "#8E5CF7", "#9AA0A6"]
 
 
-def color_nivel(nivel, nivel_texto=None):
+def color_nivel(nivel, nivel_texto=None, umbral=None):
     """Color de la batería según su nivel: baja, media o alta."""
+    if umbral is None:
+        umbral = AJ.get("umbral_bajo")
     if nivel is not None:
-        if nivel <= AJ.get("umbral_bajo"):
+        if nivel <= umbral:
             clave = "color_baja"
         elif nivel <= UMBRAL_MEDIO:
             clave = "color_media"

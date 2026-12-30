@@ -33,14 +33,15 @@ HWND_TOPMOST = -1
 
 def texto_y_color(d):
     t = tema()
+    umbral = d.get("umbral_bajo")
     if d["estado"] == "Cargando":
         if d["nivel"] is not None:
             return f"{d['nivel']}%", VERDE_CARGA
         return "Cargando", VERDE_CARGA
     if d["nivel"] is not None:
-        return f"{d['nivel']}%", color_nivel(d["nivel"], None)
+        return f"{d['nivel']}%", color_nivel(d["nivel"], None, umbral)
     if d["nivel_texto"]:
-        return d["nivel_texto"], color_nivel(None, d["nivel_texto"])
+        return d["nivel_texto"], color_nivel(None, d["nivel_texto"], umbral)
     return d["estado"], t.texto     # "Por cable"...
 
 
@@ -344,7 +345,8 @@ class ItemDispositivo(QWidget):
         if self._carga:
             self._color = VERDE_CARGA
         elif d["nivel"] is not None or d["nivel_texto"]:
-            self._color = color_nivel(d["nivel"], d["nivel_texto"])
+            self._color = color_nivel(
+                d["nivel"], d["nivel_texto"], d.get("umbral_bajo"))
         else:
             self._color = t.bateria
         self._fuente = QFont("Segoe UI")

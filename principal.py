@@ -1204,6 +1204,9 @@ class Panel(QWidget):
                 menu.addSeparator()
                 menu.addAction("Subir en el orden", lambda: self._mover_orden(clave, -1))
                 menu.addAction("Bajar en el orden", lambda: self._mover_orden(clave, 1))
+            menu.addSeparator()
+            menu.addAction("Umbral de batería baja…",
+                           lambda: self._cambiar_umbral_disp(d, clave))
             menu.exec(QCursor.pos())
 
         b.clicked.disconnect()
@@ -1248,6 +1251,21 @@ class Panel(QWidget):
         if i != j:
             orden[i], orden[j] = orden[j], orden[i]
             AJ.set("orden", orden)
+
+    def _cambiar_umbral_disp(self, d, clave):
+        umbrales = dict(AJ.get("umbrales_dispositivos"))
+        actual = umbrales.get(clave, AJ.get("umbral_bajo"))
+        val, ok = QInputDialog.getInt(
+            self, "Umbral de batería baja",
+            f"Porcentaje para {d['nombre']} (0 = usar umbral global):",
+            int(actual), 0, 50, 1)
+        if not ok:
+            return
+        if val == 0:
+            umbrales.pop(clave, None)
+        else:
+            umbrales[clave] = max(5, val)
+        AJ.set("umbrales_dispositivos", umbrales)
 
     def _fila_desconectada(self, d):
         t = tema()
@@ -1469,7 +1487,8 @@ class Distribuidor(QObject):
         self.evento("conectado", "Dispositivo de prueba")
 
     def _avisos(self, lista):
-        umbral = AJ.get("umbral_bajo")
+        umbral_global = AJ.get("umbral_bajo")
+        umbrales = AJ.get("umbrales_dispositivos")
         silenciado = self._silenciado()
         for d in lista:
             if not d.get("conectado", True):
@@ -1477,6 +1496,7 @@ class Distribuidor(QObject):
             if d["nivel"] is None or d["nivel"] < 0:
                 continue
             clave = clave_evento(d)
+            umbral = umbrales.get(clave, umbral_global)
             if d["estado"] == "Cargando" or d["nivel"] > umbral + 3:
                 self._avisados.discard(clave)   # se rearma el aviso
                 continue
@@ -1492,6 +1512,8 @@ class Distribuidor(QObject):
     def _aplicar_preferencias(self, lista):
         alias = AJ.get("alias")
         iconos_m = AJ.get("iconos_manuales")
+        umbrales = AJ.get("umbrales_dispositivos")
+        umbral_global = AJ.get("umbral_bajo")
         orden = AJ.get("orden")
         pos_orden = {c: i for i, c in enumerate(orden)}
         salida = []
@@ -1503,6 +1525,7 @@ class Distribuidor(QObject):
                 copia["nombre"] = alias[clave]
             if clave in iconos_m:
                 copia["icono_manual"] = iconos_m[clave]
+            copia["umbral_bajo"] = umbrales.get(clave, umbral_global)
             salida.append((pos_orden.get(clave, len(orden) + idx), copia))
         salida.sort(key=lambda par: par[0])
         return [par[1] for par in salida]
@@ -1568,7 +1591,8 @@ def main():
             ventana._revisar_visibilidad()
             ocultar_tarjeta()
         elif clave in ("umbral_bajo", "ocultos", "bandeja_resumen",
-                       "alias", "iconos_manuales", "orden"):
+                       "alias", "iconos_manuales", "orden",
+                       "umbrales_dispositivos"):
             distribuidor.releer()
         elif clave == "opacidad":
             for w in (ventana, tarjeta, panel):

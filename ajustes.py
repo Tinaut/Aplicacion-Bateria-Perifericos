@@ -29,6 +29,7 @@ POR_DEFECTO = {
     "alias": {},               # clave -> nombre personalizado
     "iconos_manuales": {},     # clave -> tipo de icono manual
     "orden": [],               # lista de claves en orden preferido
+    "umbrales_dispositivos": {},  # clave -> umbral % individual
 }
 
 

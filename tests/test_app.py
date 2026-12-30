@@ -265,7 +265,7 @@ class TestIconos(unittest.TestCase):
             {"nombre": "Raton", "tipo": "bluetooth", "id": "A", "nivel": 80, "nivel_texto": None, "estado": "Conectado", "conectado": True},
             {"nombre": "Teclado", "tipo": "bluetooth", "id": "B", "nivel": 60, "nivel_texto": None, "estado": "Conectado", "conectado": True},
         ]
-        with patch.object(ajustes.AJ, "get", side_effect=lambda k: {"bluetooth|B": "Mi Teclado"} if k == "alias" else (["bluetooth|B", "bluetooth|A"] if k == "orden" else ({} if k == "iconos_manuales" else ([] if k == "ocultos" else 20)))):
+        with patch.object(ajustes.AJ, "get", side_effect=lambda k: {"bluetooth|B": "Mi Teclado"} if k == "alias" else (["bluetooth|B", "bluetooth|A"] if k == "orden" else ({} if k in ("iconos_manuales", "umbrales_dispositivos") else ([] if k == "ocultos" else 20)))):
             res = dist._aplicar_preferencias(lista)
         self.assertEqual([d["nombre"] for d in res], ["Mi Teclado", "Raton"])
 
@@ -277,6 +277,15 @@ class TestIconos(unittest.TestCase):
             dist.evento("conectado", "Raton")
         av.mostrar.assert_not_called()
         mock_son.assert_not_called()
+
+    def test_umbral_individual_por_dispositivo(self):
+        bd, ven, tar, pan, av = MagicMock(), MagicMock(), MagicMock(), MagicMock(), MagicMock()
+        dist = principal.Distribuidor(bd, ven, tar, pan, av)
+        dev = [{"nombre": "Cascos", "tipo": "auriculares", "nivel": 28,
+                "nivel_texto": None, "estado": "En uso", "conectado": True}]
+        with patch.object(ajustes.AJ, "get", side_effect=lambda k: {"auriculares|Cascos": 30} if k == "umbrales_dispositivos" else (20 if k == "umbral_bajo" else (True if k == "notificar_bateria_baja" else False))):
+            dist._avisos(dev)
+        av.mostrar.assert_called_once()
 
     def test_oculta_con_juego_d3d_y_window_from_point_nulo(self):
         info_mock = MagicMock()
@@ -379,7 +388,7 @@ class TestIconos(unittest.TestCase):
             {"nombre": "Raton", "tipo": "bluetooth", "id": "A", "nivel": 80, "nivel_texto": None, "estado": "Conectado", "conectado": True},
             {"nombre": "Teclado", "tipo": "bluetooth", "id": "B", "nivel": 60, "nivel_texto": None, "estado": "Conectado", "conectado": True},
         ]
-        with patch.object(ajustes.AJ, "get", side_effect=lambda k: {"bluetooth|B": "Mi Teclado"} if k == "alias" else (["bluetooth|B", "bluetooth|A"] if k == "orden" else ({} if k == "iconos_manuales" else ([] if k == "ocultos" else 20)))):
+        with patch.object(ajustes.AJ, "get", side_effect=lambda k: {"bluetooth|B": "Mi Teclado"} if k == "alias" else (["bluetooth|B", "bluetooth|A"] if k == "orden" else ({} if k in ("iconos_manuales", "umbrales_dispositivos") else ([] if k == "ocultos" else 20)))):
             res = dist._aplicar_preferencias(lista)
         self.assertEqual([d["nombre"] for d in res], ["Mi Teclado", "Raton"])
 
@@ -391,6 +400,15 @@ class TestIconos(unittest.TestCase):
             dist.evento("conectado", "Raton")
         av.mostrar.assert_not_called()
         mock_son.assert_not_called()
+
+    def test_umbral_individual_por_dispositivo(self):
+        bd, ven, tar, pan, av = MagicMock(), MagicMock(), MagicMock(), MagicMock(), MagicMock()
+        dist = principal.Distribuidor(bd, ven, tar, pan, av)
+        dev = [{"nombre": "Cascos", "tipo": "auriculares", "nivel": 28,
+                "nivel_texto": None, "estado": "En uso", "conectado": True}]
+        with patch.object(ajustes.AJ, "get", side_effect=lambda k: {"auriculares|Cascos": 30} if k == "umbrales_dispositivos" else (20 if k == "umbral_bajo" else (True if k == "notificar_bateria_baja" else False))):
+            dist._avisos(dev)
+        av.mostrar.assert_called_once()
 
 
 if __name__ == "__main__":
