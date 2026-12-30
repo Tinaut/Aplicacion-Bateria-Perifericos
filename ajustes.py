@@ -4,7 +4,7 @@ import sys
 import winreg
 from pathlib import Path
 
-from PySide6.QtCore import QObject, Signal
+from PySide6.QtCore import QCoreApplication, QObject, QTimer, Signal
 
 RUTA = (Path(os.environ.get("APPDATA", str(Path.home())))
         / "BateriaPerifericos" / "ajustes.json")
@@ -23,6 +23,7 @@ POR_DEFECTO = {
     "color_baja": "#E5484D",
     "efecto": "parpadeo",      # ninguno | parpadeo
     "sonido": True,
+    "bandeja_resumen": False,  # True = un solo icono en la bandeja
     "ocultos": [],             # dispositivos que no salen en el indicador
 }
 
@@ -33,6 +34,7 @@ class Ajustes(QObject):
     def __init__(self):
         super().__init__()
         self._d = dict(POR_DEFECTO)
+        self._timer_guardar = None
         try:
             leido = json.loads(RUTA.read_text(encoding="utf-8"))
             for clave in POR_DEFECTO:
@@ -44,15 +46,31 @@ class Ajustes(QObject):
     def get(self, clave):
         return self._d[clave]
 
-    def set(self, clave, valor):
-        if self._d.get(clave) == valor:
-            return
-        self._d[clave] = valor
+    def flush(self):
+        if self._timer_guardar is not None and self._timer_guardar.isActive():
+            self._timer_guardar.stop()
+        self._escribir_disco()
+
+    def _escribir_disco(self):
         try:
             RUTA.parent.mkdir(parents=True, exist_ok=True)
             RUTA.write_text(json.dumps(self._d, indent=2), encoding="utf-8")
         except Exception as e:
             print("No se pudieron guardar los ajustes:", e)
+
+    def set(self, clave, valor):
+        if self._d.get(clave) == valor:
+            return
+        self._d[clave] = valor
+        if QCoreApplication.instance() is not None:
+            if self._timer_guardar is None:
+                self._timer_guardar = QTimer(self)
+                self._timer_guardar.setSingleShot(True)
+                self._timer_guardar.setInterval(250)
+                self._timer_guardar.timeout.connect(self._escribir_disco)
+            self._timer_guardar.start()
+        else:
+            self._escribir_disco()
         self.cambiado.emit(clave)
 
 
@@ -95,6 +113,22 @@ def inicio_activado():
             return True
     except OSError:
         return False
+
+
+def sincronizar_inicio():
+    """Si el inicio automático está activo pero cambió la ruta del .exe,
+    actualiza la entrada del registro."""
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, _CLAVE_RUN) as k:
+            actual, _ = winreg.QueryValueEx(k, _NOMBRE_RUN)
+    except OSError:
+        return
+    esperado = comando_inicio()
+    if actual != esperado:
+        try:
+            poner_inicio(True)
+        except OSError:
+            pass
 
 
 def poner_inicio(activo):

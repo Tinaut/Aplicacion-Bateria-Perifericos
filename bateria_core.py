@@ -1,7 +1,10 @@
 import ctypes
+import glob
 import json
+import os
 import shutil
 import subprocess
+import threading
 import time
 
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
@@ -11,6 +14,26 @@ BT_CADA_S = 20            # cada cuántos segundos se relee Bluetooth
 # ---------- Auriculares Corsair (vía HeadsetControl) ----------
 _headset_visto = {}       # nombre -> último nivel válido (mientras la app está abierta)
 
+def buscar_headsetcontrol():
+    """Ruta de headsetcontrol.exe: primero en el PATH y después en las
+    carpetas de instalación habituales. None si no está instalado."""
+    if os.environ.get("BATERIA_SIN_HC"):       # solo para probar la descarga
+        return None
+    exe = shutil.which("headsetcontrol")
+    if exe:
+        return exe
+    bases = [os.environ.get("ProgramFiles"),
+             os.environ.get("ProgramFiles(x86)"),
+             os.path.join(os.environ.get("LOCALAPPDATA", ""), "Programs")]
+    for base in bases:
+        if not base:
+            continue
+        for patron in (r"headsetcontrol*\bin\headsetcontrol.exe",
+                       r"headsetcontrol*\headsetcontrol.exe"):
+            encontrados = sorted(glob.glob(os.path.join(base, patron)))
+            if encontrados:
+                return encontrados[-1]
+    return None
 
 def _headset_desconectado(nombre):
     return {"nombre": nombre, "tipo": "auriculares",
@@ -19,7 +42,7 @@ def _headset_desconectado(nombre):
 
 
 def _headsets():
-    exe = shutil.which("headsetcontrol")
+    exe = buscar_headsetcontrol()
     if not exe:
         return []
     try:
@@ -95,7 +118,7 @@ def _mandos():
         info = _BATERIA()
         ok = xinput.XInputGetBatteryInformation(i, 0, ctypes.byref(info)) == 0
         d = {"nombre": "Mando Xbox", "tipo": "mando", "nivel": None,
-             "estado": "Por cable"}
+             "estado": "Por cable" if (ok and info.tipo == 1) else "Conectado"}
         if ok and info.tipo in (2, 3):        # pilas: hay nivel en 4 pasos
             d["estado"] = "En uso"
             d["nivel_texto"] = _XINPUT_NIVELES.get(info.nivel, "?")
@@ -109,25 +132,46 @@ _PS = r"""
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 $bat = '{104EA319-6EE2-4701-BD47-8DDBF425BBE5} 2'
 $con = '{83DA6326-97A6-4088-9453-A1923F573B29} 15'
-@(Get-PnpDevice | Where-Object {
+$bth = @(Get-PnpDevice -ErrorAction SilentlyContinue | Where-Object {
+    $_.InstanceId -like 'BTH*'
+})
+$gattBat = @($bth | Where-Object {
+    $_.InstanceId -like 'BTHLEDevice\{0000180F-*'
+})
+@($bth | Where-Object {
     $_.InstanceId -like 'BTHENUM\DEV_*' -or $_.InstanceId -like 'BTHLE\DEV_*' } |
   ForEach-Object {
     $b = Get-PnpDeviceProperty -InstanceId $_.InstanceId -KeyName $bat -ErrorAction SilentlyContinue
+    $nivel = $b.Data
+    if ($nivel -eq $null -and $_.InstanceId -match '([0-9A-Fa-f]{12})') {
+        $mac = $matches[1]
+        $nodo = $gattBat | Where-Object { $_.InstanceId -like "*$mac*" } | Select-Object -First 1
+        if ($nodo) {
+            $bg = Get-PnpDeviceProperty -InstanceId $nodo.InstanceId -KeyName $bat -ErrorAction SilentlyContinue
+            $nivel = $bg.Data
+        }
+    }
     $c = Get-PnpDeviceProperty -InstanceId $_.InstanceId -KeyName $con -ErrorAction SilentlyContinue
     [pscustomobject]@{
+        Id = $_.InstanceId
         Nombre = $_.FriendlyName
-        Bateria = $b.Data
+        Bateria = $nivel
         Conectado = [bool]($c.Data -eq $true)
     }
   }) | ConvertTo-Json
 """
 
 
+def _es_mando_bt(d):
+    nombre = (d.get("nombre") or "").lower()
+    return "xbox" in nombre or "controller" in nombre
+
+
 def _bluetooth():
     try:
         r = subprocess.run(["powershell", "-NoProfile", "-Command", _PS],
                            capture_output=True, text=True, encoding="utf-8",
-                           timeout=40, creationflags=NO_WINDOW)
+                           timeout=15, creationflags=NO_WINDOW)
         datos = json.loads(r.stdout.strip()) if r.stdout.strip() else []
     except Exception:
         return []
@@ -136,50 +180,80 @@ def _bluetooth():
 
     salida = []
     for d in datos:
+        nombre = (d.get("Nombre") or "").strip() or "Dispositivo Bluetooth"
+        dev_id = (d.get("Id") or "").strip() or None
         nivel = d.get("Bateria")
         nivel = int(nivel) if nivel is not None else None
-        if d.get("Conectado"):
-            if nivel is None:        # conectado pero sin batería: se ignora
-                continue
-            salida.append({"nombre": d["Nombre"], "tipo": "bluetooth",
-                           "nivel": nivel, "estado": "Conectado",
-                           "conectado": True})
-        else:
-            # Desconectado: el nivel es el último que guardó Windows.
-            salida.append({"nombre": d["Nombre"], "tipo": "bluetooth",
-                           "nivel": nivel, "estado": "Desconectado",
-                           "conectado": False})
+        item = {"nombre": nombre, "tipo": "bluetooth", "nivel": nivel,
+                "estado": "Conectado" if d.get("Conectado") else "Desconectado",
+                "conectado": bool(d.get("Conectado"))}
+        if dev_id:
+            item["id"] = dev_id
+        salida.append(item)
     return salida
 
 
 # Bluetooth tarda unos segundos, así que se guarda el último resultado
 # y solo se vuelve a leer cada BT_CADA_S segundos (o al forzarlo).
-_cache_bt = {"t": -1e9, "datos": []}
+_cache_bt = {"t": -1e9, "datos": [], "leyendo": False,
+             "inicializado": False, "forzado": False}
+_cache_lock = threading.Lock()
+_bt_fetch_lock = threading.Lock()
+
+
+def _refrescar_bluetooth_bg():
+    with _bt_fetch_lock:
+        try:
+            datos = _bluetooth()
+        except Exception:
+            datos = None
+        with _cache_lock:
+            if datos is not None:
+                _cache_bt["datos"] = datos
+                _cache_bt["t"] = time.monotonic()
+                _cache_bt["inicializado"] = True
+            _cache_bt["forzado"] = False
+            _cache_bt["leyendo"] = False
 
 
 def forzar_bluetooth():
     """Hace que la próxima lectura vuelva a consultar Bluetooth."""
-    _cache_bt["t"] = -1e9
+    with _cache_lock:
+        _cache_bt["t"] = -1e9
+        _cache_bt["forzado"] = True
 
 
 def _bluetooth_con_cache():
-    if time.monotonic() - _cache_bt["t"] >= BT_CADA_S:
-        _cache_bt["datos"] = _bluetooth()
-        _cache_bt["t"] = time.monotonic()
-    return [dict(d) for d in _cache_bt["datos"]]
+    with _cache_lock:
+        sincrono = not _cache_bt["inicializado"] or _cache_bt["forzado"]
+        caducado = time.monotonic() - _cache_bt["t"] >= BT_CADA_S
+        debe_lanzar = not sincrono and caducado and not _cache_bt["leyendo"]
+        if debe_lanzar:
+            _cache_bt["leyendo"] = True
+        copia = [dict(d) for d in _cache_bt["datos"]]
+    if sincrono:
+        _refrescar_bluetooth_bg()
+        with _cache_lock:
+            return [dict(d) for d in _cache_bt["datos"]]
+    if debe_lanzar:
+        threading.Thread(target=_refrescar_bluetooth_bg, daemon=True).start()
+    return copia
 
 
 def obtener_dispositivos():
     bluetooth = _bluetooth_con_cache()
     mandos = _mandos()
-    # Si el mando ya sale conectado por Bluetooth con porcentaje, se ignora
-    # XInput para no duplicarlo.
-    if any(d["conectado"] and "xbox" in d["nombre"].lower() for d in bluetooth):
-        mandos = []
-    # Si el mando se ve por cable, no se lista además como desconectado.
+    # Si hay mandos conectados por Bluetooth, se descuenta uno de XInput por cada
+    # uno para no duplicarlo, sin ocultar otros mandos por cable o dongle.
+    bt_mandos_conectados = sum(
+        1 for d in bluetooth if d["conectado"] and _es_mando_bt(d)
+    )
+    if bt_mandos_conectados and mandos:
+        mandos = mandos[bt_mandos_conectados:]
+    # Si algún mando se ve por XInput, no se lista además como desconectado.
     if mandos:
         bluetooth = [d for d in bluetooth
-                     if d["conectado"] or "xbox" not in d["nombre"].lower()]
+                     if d["conectado"] or not _es_mando_bt(d)]
     lista = _headsets() + mandos + bluetooth
     for d in lista:
         d.setdefault("nivel_texto", None)  # solo el mando por XInput lo rellena

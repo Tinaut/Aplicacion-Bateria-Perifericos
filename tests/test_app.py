@@ -1,0 +1,338 @@
+import ctypes
+import json
+import os
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import MagicMock, patch
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+from PySide6.QtCore import QRect
+from PySide6.QtWidgets import QApplication
+
+import ajustes
+import bandeja
+import bateria_core
+import indicador
+import principal
+
+_APP = QApplication.instance() or QApplication(sys.argv)
+
+
+class TestBateriaCore(unittest.TestCase):
+    def test_bluetooth_nombre_nulo_y_conectado_sin_bateria(self):
+        salida_ps = json.dumps([
+            {"Id": "BTHLE\\DEV_1", "Nombre": None, "Bateria": 80, "Conectado": True},
+            {"Id": "BTHENUM\\DEV_2", "Nombre": "Auriculares BT", "Bateria": None, "Conectado": True},
+            {"Id": "BTHLE\\DEV_3", "Nombre": "Raton BT", "Bateria": 45, "Conectado": False},
+        ])
+        mock_res = MagicMock(stdout=salida_ps)
+        with patch("bateria_core.subprocess.run", return_value=mock_res):
+            res = bateria_core._bluetooth()
+
+        self.assertEqual(len(res), 3)
+        self.assertEqual(res[0]["nombre"], "Dispositivo Bluetooth")
+        self.assertEqual(res[0]["id"], "BTHLE\\DEV_1")
+        self.assertEqual(res[0]["nivel"], 80)
+        self.assertTrue(res[0]["conectado"])
+        self.assertEqual(res[1]["nombre"], "Auriculares BT")
+        self.assertIsNone(res[1]["nivel"])
+        self.assertTrue(res[1]["conectado"])
+        self.assertEqual(res[2]["estado"], "Desconectado")
+        self.assertFalse(res[2]["conectado"])
+
+    def test_deduplicacion_mandos_conserva_segundo_mando(self):
+        bt = [{"nombre": "Xbox Wireless Controller", "tipo": "bluetooth",
+               "nivel": 70, "estado": "Conectado", "conectado": True}]
+        mandos = [
+            {"nombre": "Mando Xbox", "tipo": "mando", "nivel": None,
+             "estado": "En uso", "nivel_texto": "Medio"},
+            {"nombre": "Mando Xbox", "tipo": "mando", "nivel": None,
+             "estado": "Por cable"},
+        ]
+        with patch("bateria_core._bluetooth_con_cache", return_value=bt), \
+             patch("bateria_core._mandos", return_value=mandos), \
+             patch("bateria_core._headsets", return_value=[]):
+            res = bateria_core.obtener_dispositivos()
+
+        nombres = [d["nombre"] for d in res]
+        self.assertEqual(nombres, ["Mando Xbox", "Xbox Wireless Controller"])
+
+    def test_cache_bluetooth_sincrono_al_inicio_y_al_forzar(self):
+        bateria_core._cache_bt.update(
+            {"t": -1e9, "datos": [], "leyendo": False,
+             "inicializado": False, "forzado": False})
+        dev1 = [{"nombre": "Raton", "tipo": "bluetooth", "nivel": 80,
+                 "estado": "Conectado", "conectado": True}]
+        dev2 = [{"nombre": "Raton", "tipo": "bluetooth", "nivel": 75,
+                 "estado": "Conectado", "conectado": True}]
+        with patch("bateria_core._bluetooth", return_value=dev1):
+            res1 = bateria_core._bluetooth_con_cache()
+        self.assertEqual(res1, dev1)
+        bateria_core.forzar_bluetooth()
+        with patch("bateria_core._bluetooth", return_value=dev2):
+            res2 = bateria_core._bluetooth_con_cache()
+        self.assertEqual(res2, dev2)
+
+
+class TestDistribuidor(unittest.TestCase):
+    def test_releer_no_resetea_ausentes_ni_dispara_eventos(self):
+        bd = MagicMock()
+        ventana = MagicMock()
+        tarjeta = MagicMock()
+        panel = MagicMock()
+        aviso = MagicMock()
+        dist = principal.Distribuidor(bd, ventana, tarjeta, panel, aviso)
+
+        dev = [{"nombre": "Raton", "tipo": "bluetooth", "nivel": 80,
+                "nivel_texto": None, "estado": "Conectado", "conectado": True}]
+        dist.repartir(dev)
+        dist.repartir([])
+        self.assertEqual(dist._ausentes, {"bluetooth|Raton"})
+        with patch.object(dist, "_eventos", wraps=dist._eventos) as spy_ev:
+            dist.releer()
+            spy_ev.assert_not_called()
+        self.assertEqual(dist._ausentes, {"bluetooth|Raton"})
+
+    def test_clave_evento_desambigua_por_id(self):
+        d1 = {"nombre": "Raton", "tipo": "bluetooth", "id": "BTHLE\\DEV_A"}
+        d2 = {"nombre": "Raton", "tipo": "bluetooth", "id": "BTHLE\\DEV_B"}
+        self.assertNotEqual(principal.clave_evento(d1),
+                            principal.clave_evento(d2))
+
+
+class TestBandejaYAjustes(unittest.TestCase):
+    def test_bandeja_resumen_crea_un_solo_icono(self):
+        lector = MagicMock()
+        bd = bandeja.Bandeja(lector)
+        fake_ti = MagicMock()
+        fake_menu = MagicMock()
+        with patch.object(ajustes.AJ, "get",
+                          side_effect=lambda k: True if k == "bandeja_resumen" else 20), \
+             patch.object(bd, "_crear", return_value=(fake_ti, fake_menu)) as mock_crear:
+            bd.actualizar([
+                {"nombre": "Auriculares", "tipo": "auriculares", "nivel": 60,
+                 "nivel_texto": None, "estado": "En uso"},
+                {"nombre": "Raton", "tipo": "bluetooth", "nivel": 15,
+                 "nivel_texto": None, "estado": "Conectado"},
+            ])
+        mock_crear.assert_called_once()
+        self.assertEqual(list(bd._iconos.keys()), ["resumen"])
+        fake_ti.setToolTip.assert_called_with(
+            "Auriculares: 60% (En uso)\nRaton: 15% (Conectado)")
+
+    def test_ajustes_flush_escribe_en_disco(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ruta_tmp = Path(tmp) / "ajustes.json"
+            with patch.object(ajustes, "RUTA", ruta_tmp):
+                aj = ajustes.Ajustes()
+                aj.set("opacidad", 75)
+                aj.flush()
+                leido = json.loads(ruta_tmp.read_text(encoding="utf-8"))
+                self.assertEqual(leido["opacidad"], 75)
+
+
+class TestIndicadorMultipantalla(unittest.TestCase):
+    def test_pasa_a_segunda_pantalla_si_principal_esta_tapada(self):
+        lector = MagicMock()
+        ind = indicador.Indicador(lector)
+        try:
+            ind._inicios = [
+                (101, (100, 1000, 140, 1040)),
+                (202, (2000, 1000, 2040, 1040)),
+            ]
+            with patch("indicador.boton_inicio_visible",
+                       side_effect=lambda hwnd, rect, ign: hwnd == 202):
+                obj = ind._elegir_objetivo()
+            self.assertEqual(obj, (202, (2000, 1000, 2040, 1040)))
+
+            with patch("indicador.boton_inicio_visible", return_value=False):
+                self.assertIsNone(ind._elegir_objetivo())
+        finally:
+            ind.cerrar_hook()
+            ind.close()
+
+    def test_boton_inicio_visible_permite_menu_inicio_y_bloquea_otras_ventanas(self):
+        info_mock = MagicMock()
+        info_mock.rcMonitor = MagicMock(left=0, top=0, right=1920, bottom=1080)
+
+        def fake_get_class(hwnd, buf, _n):
+            buf.value = "Windows.UI.Core.CoreWindow" if hwnd == 999 else "Chrome_WidgetWin_1"
+            return len(buf.value)
+
+        with patch("indicador._info_monitor", return_value=(1, info_mock)), \
+             patch("indicador._estado_notificacion_windows", return_value=5), \
+             patch("indicador._hay_pantalla_completa_en", return_value=False), \
+             patch.object(indicador._user32, "IsWindowVisible", return_value=1), \
+             patch.object(indicador._user32, "GetWindowRect", return_value=0), \
+             patch.object(indicador._user32, "WindowFromPoint", return_value=500), \
+             patch.object(indicador._user32, "GetAncestor", return_value=999), \
+             patch.object(indicador._user32, "GetClassNameW", side_effect=fake_get_class):
+            self.assertTrue(
+                indicador.boton_inicio_visible(101, (100, 1040, 140, 1080)))
+
+        with patch("indicador._info_monitor", return_value=(1, info_mock)), \
+             patch("indicador._estado_notificacion_windows", return_value=5), \
+             patch("indicador._hay_pantalla_completa_en", return_value=False), \
+             patch.object(indicador._user32, "IsWindowVisible", return_value=1), \
+             patch.object(indicador._user32, "GetWindowRect", return_value=0), \
+             patch.object(indicador._user32, "WindowFromPoint", return_value=500), \
+             patch.object(indicador._user32, "GetAncestor", return_value=888), \
+             patch.object(indicador._user32, "GetClassNameW", side_effect=fake_get_class):
+            self.assertFalse(
+                indicador.boton_inicio_visible(101, (100, 1040, 140, 1080)))
+
+    def test_pantalla_de_hwnd_empareja_por_coordenadas(self):
+        lector = MagicMock()
+        ind = indicador.Indicador(lector)
+        try:
+            s1 = MagicMock()
+            s1.name.return_value = "G2490W1G4"
+            s1.geometry.return_value = QRect(0, 0, 1920, 1080)
+            s2 = MagicMock()
+            s2.name.return_value = "SAMSUNG"
+            s2.geometry.return_value = QRect(-1360, 306, 1360, 768)
+            info2 = MagicMock()
+            info2.szDevice = r"\\.\DISPLAY2"
+            info2.rcMonitor = MagicMock(left=-1360, top=306, right=0, bottom=1074)
+            with patch("indicador._info_monitor", return_value=(2, info2)), \
+                 patch.object(QApplication, "screens", return_value=[s1, s2]):
+                pantalla, _ = ind._pantalla_de_hwnd(65770)
+            self.assertIs(pantalla, s2)
+        finally:
+            ind.cerrar_hook()
+            ind.close()
+
+
+class TestPanelYSeguidor(unittest.TestCase):
+    def test_panel_misma_altura_en_todas_las_pestanas(self):
+        lector = MagicMock()
+        panel = principal.Panel(lector)
+        try:
+            alturas = []
+            for i in range(3):
+                panel._grupo.button(i).setChecked(True)
+                panel._cambiar_pestana(i)
+                alturas.append(panel.height())
+            self.assertEqual(len(set(alturas)), 1)
+        finally:
+            panel.close()
+
+    def test_seguidor_inicio_set_activo(self):
+        seg = indicador.SeguidorInicio(activo=False)
+        self.assertFalse(seg._activo.is_set())
+        seg.set_activo(True)
+        self.assertTrue(seg._activo.is_set())
+        seg.set_activo(False)
+        self.assertFalse(seg._activo.is_set())
+
+
+class TestIntegracionWindows(unittest.TestCase):
+    def test_lectura_real_y_barras_windows(self):
+        bateria_core._cache_bt.update(
+            {"t": -1e9, "datos": [], "leyendo": False,
+             "inicializado": False, "forzado": False})
+        dispositivos = bateria_core.obtener_dispositivos()
+        self.assertIsInstance(dispositivos, list)
+        for d in dispositivos:
+            self.assertIn("nombre", d)
+            self.assertIn("estado", d)
+            self.assertIn("nivel", d)
+        quns = indicador._estado_notificacion_windows()
+        self.assertIn(quns, range(1, 8))
+        barras = indicador._barras_de_tareas()
+        self.assertIsInstance(barras, list)
+
+    def test_oculta_con_juego_d3d_y_window_from_point_nulo(self):
+        info_mock = MagicMock()
+        info_mock.rcMonitor = MagicMock(left=0, top=0, right=1280, bottom=960)
+
+        # Juego DirectX/Vulkan en pantalla completa (QUNS_RUNNING_D3D_FULL_SCREEN = 3)
+        with patch("indicador._info_monitor", return_value=(1, info_mock)), \
+             patch("indicador._estado_notificacion_windows", return_value=3), \
+             patch("indicador._barras_de_tareas", return_value=[101]), \
+             patch.object(indicador._user32, "IsWindowVisible", return_value=1), \
+             patch.object(indicador._user32, "GetForegroundWindow", return_value=777), \
+             patch.object(indicador._user32, "MonitorFromWindow", return_value=1):
+            self.assertFalse(
+                indicador.boton_inicio_visible(101, (100, 920, 140, 960)))
+
+        # Punto fuera de pantalla por cambio de resolución o WindowFromPoint == 0
+        with patch("indicador._info_monitor", return_value=(1, info_mock)), \
+             patch("indicador._estado_notificacion_windows", return_value=5), \
+             patch("indicador._hay_pantalla_completa_en", return_value=False), \
+             patch.object(indicador._user32, "IsWindowVisible", return_value=1), \
+             patch.object(indicador._user32, "GetWindowRect", return_value=0), \
+             patch.object(indicador._user32, "WindowFromPoint", return_value=0):
+            self.assertFalse(
+                indicador.boton_inicio_visible(101, (100, 1040, 140, 1080)))
+
+    def test_pantalla_de_hwnd_empareja_por_coordenadas(self):
+        lector = MagicMock()
+        ind = indicador.Indicador(lector)
+        try:
+            s1 = MagicMock()
+            s1.name.return_value = "G2490W1G4"
+            s1.geometry.return_value = QRect(0, 0, 1920, 1080)
+            s2 = MagicMock()
+            s2.name.return_value = "SAMSUNG"
+            s2.geometry.return_value = QRect(-1360, 306, 1360, 768)
+            info2 = MagicMock()
+            info2.szDevice = r"\\.\DISPLAY2"
+            info2.rcMonitor = MagicMock(left=-1360, top=306, right=0, bottom=1074)
+            with patch("indicador._info_monitor", return_value=(2, info2)), \
+                 patch.object(QApplication, "screens", return_value=[s1, s2]):
+                pantalla, _ = ind._pantalla_de_hwnd(65770)
+            self.assertIs(pantalla, s2)
+        finally:
+            ind.cerrar_hook()
+            ind.close()
+
+
+class TestPanelYSeguidor(unittest.TestCase):
+    def test_panel_misma_altura_en_todas_las_pestanas(self):
+        lector = MagicMock()
+        panel = principal.Panel(lector)
+        try:
+            alturas = []
+            for i in range(3):
+                panel._grupo.button(i).setChecked(True)
+                panel._cambiar_pestana(i)
+                alturas.append(panel.height())
+            self.assertEqual(len(set(alturas)), 1)
+        finally:
+            panel.close()
+
+    def test_seguidor_inicio_set_activo(self):
+        seg = indicador.SeguidorInicio(activo=False)
+        self.assertFalse(seg._activo.is_set())
+        seg.set_activo(True)
+        self.assertTrue(seg._activo.is_set())
+        seg.set_activo(False)
+        self.assertFalse(seg._activo.is_set())
+
+
+class TestIntegracionWindows(unittest.TestCase):
+    def test_lectura_real_y_barras_windows(self):
+        bateria_core._cache_bt.update(
+            {"t": -1e9, "datos": [], "leyendo": False,
+             "inicializado": False, "forzado": False})
+        dispositivos = bateria_core.obtener_dispositivos()
+        self.assertIsInstance(dispositivos, list)
+        for d in dispositivos:
+            self.assertIn("nombre", d)
+            self.assertIn("estado", d)
+            self.assertIn("nivel", d)
+        quns = indicador._estado_notificacion_windows()
+        self.assertIn(quns, range(1, 8))
+        barras = indicador._barras_de_tareas()
+        self.assertIsInstance(barras, list)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -128,14 +128,44 @@ class Bandeja(QObject):
         ti.show()
         return ti, menu
 
+    def _clave(self, d):
+        if d.get("vacio"):
+            return "vacio"
+        if d.get("id"):
+            return f"{d['tipo']}|{d['id']}"
+        return f"{d['tipo']}|{d['nombre']}"
+
+    def _prioridad_nivel(self, d):
+        if d["nivel"] is not None:
+            return d["nivel"]
+        return {"Muy bajo": 10, "Bajo": 30, "Medio": 60, "Lleno": 100}.get(
+            d.get("nivel_texto"), 101)
+
     def actualizar(self, dispositivos):
         if not dispositivos:
             dispositivos = [{"nombre": "Sin dispositivos", "tipo": "otro",
                              "nivel": None, "nivel_texto": None,
                              "estado": "—", "vacio": True}]
+        elif AJ.get("bandeja_resumen"):
+            principal_d = min(dispositivos, key=self._prioridad_nivel)
+            tooltip = "\n".join(linea(d) for d in dispositivos)
+            claves = {"resumen"}
+            if "resumen" not in self._iconos:
+                self._iconos["resumen"] = self._crear(dibujar(principal_d))
+            ti, _ = self._iconos["resumen"]
+            ti.setIcon(dibujar(principal_d))
+            ti.setToolTip(tooltip)
+            for clave in list(self._iconos):
+                if clave not in claves:
+                    ti_old, menu_old = self._iconos.pop(clave)
+                    ti_old.hide()
+                    ti_old.deleteLater()
+                    menu_old.deleteLater()
+            return
+
         claves = set()
         for d in dispositivos:
-            clave = "vacio" if d.get("vacio") else f"{d['tipo']}|{d['nombre']}"
+            clave = self._clave(d)
             claves.add(clave)
             if clave not in self._iconos:
                 self._iconos[clave] = self._crear(dibujar(d))
@@ -144,9 +174,10 @@ class Bandeja(QObject):
             ti.setToolTip(d["nombre"] if d.get("vacio") else linea(d))
         for clave in list(self._iconos):
             if clave not in claves:
-                ti, _ = self._iconos.pop(clave)
+                ti, menu = self._iconos.pop(clave)
                 ti.hide()
                 ti.deleteLater()
+                menu.deleteLater()
 
 
 def main():

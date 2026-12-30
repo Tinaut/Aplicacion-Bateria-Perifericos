@@ -4,17 +4,16 @@ import threading
 from ctypes import wintypes
 
 import uiautomation as auto
-from PySide6.QtCore import Qt, QObject, QPointF, QRectF, QTimer, Signal
+from PySide6.QtCore import Qt, QObject, QPoint, QPointF, QRectF, QTimer, Signal
 from PySide6.QtGui import (QColor, QFont, QFontMetrics, QPainter, QPen,
                            QPolygonF)
 from PySide6.QtWidgets import QApplication, QHBoxLayout, QLabel, QMenu, QWidget
 
-import bateria_core
 from ajustes import AJ
+from bandeja import Lector
 from iconos import dibujar_icono, tipo_icono
 from temas import color_nivel, pintar_fondo, tema
 
-INTERVALO_S = 30          # (el ritmo real de lectura está en bandeja.py)
 HUECO = 14                # píxeles entre el indicador y el botón Inicio
 ALERTA = "#F5A623"
 VERDE_CARGA = "#34C759"
@@ -53,15 +52,20 @@ def rect_barra():
         return r.left, r.top, r.right, r.bottom
     return None
 
-class _MONITORINFO(ctypes.Structure):
+class _MONITORINFOEX(ctypes.Structure):
     _fields_ = [("cbSize", wintypes.DWORD), ("rcMonitor", wintypes.RECT),
-                ("rcWork", wintypes.RECT), ("dwFlags", wintypes.DWORD)]
+                ("rcWork", wintypes.RECT), ("dwFlags", wintypes.DWORD),
+                ("szDevice", wintypes.WCHAR * 32)]
 
+
+_WNDENUMPROC = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
 
 _user32.FindWindowW.argtypes = [wintypes.LPCWSTR, wintypes.LPCWSTR]
 _user32.FindWindowW.restype = wintypes.HWND
 _user32.IsWindowVisible.argtypes = [wintypes.HWND]
 _user32.IsWindowVisible.restype = wintypes.BOOL
+_user32.IsIconic.argtypes = [wintypes.HWND]
+_user32.IsIconic.restype = wintypes.BOOL
 _user32.GetForegroundWindow.restype = wintypes.HWND
 _user32.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
 _user32.GetWindowRect.restype = wintypes.BOOL
@@ -69,31 +73,182 @@ _user32.GetClassNameW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
 _user32.MonitorFromWindow.argtypes = [wintypes.HWND, wintypes.DWORD]
 _user32.MonitorFromWindow.restype = wintypes.HANDLE
 _user32.GetMonitorInfoW.argtypes = [wintypes.HANDLE,
-                                    ctypes.POINTER(_MONITORINFO)]
+                                    ctypes.POINTER(_MONITORINFOEX)]
 _user32.GetMonitorInfoW.restype = wintypes.BOOL
+_user32.WindowFromPoint.argtypes = [wintypes.POINT]
+_user32.WindowFromPoint.restype = wintypes.HWND
+_user32.GetAncestor.argtypes = [wintypes.HWND, wintypes.UINT]
+_user32.GetAncestor.restype = wintypes.HWND
+_user32.EnumWindows.argtypes = [_WNDENUMPROC, wintypes.LPARAM]
+_user32.EnumWindows.restype = wintypes.BOOL
 
 # Ventanas que cubren el monitor pero no son una pantalla completa de verdad
 CLASES_ESCRITORIO = ("Progman", "WorkerW", "Shell_TrayWnd",
                      "Shell_SecondaryTrayWnd")
+CLASES_INICIO = CLASES_ESCRITORIO + ("Windows.UI.Core.CoreWindow",
+                                     "XamlExplorerHostIslandWindow")
+
+try:
+    _dwmapi = ctypes.windll.dwmapi
+    _dwmapi.DwmGetWindowAttribute.argtypes = [
+        wintypes.HWND, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD]
+    _dwmapi.DwmGetWindowAttribute.restype = ctypes.c_long
+except Exception:
+    _dwmapi = None
+
+
+try:
+    _shell32 = ctypes.windll.shell32
+    _shell32.SHQueryUserNotificationState.argtypes = [
+        ctypes.POINTER(ctypes.c_int)]
+    _shell32.SHQueryUserNotificationState.restype = ctypes.c_long
+except Exception:
+    _shell32 = None
+
+
+def _estado_notificacion_windows():
+    """Devuelve QUNS_* de Windows (2=BUSY, 3=D3D_FULL_SCREEN, 5=NORMAL)."""
+    if not _shell32:
+        return 5
+    estado = ctypes.c_int(5)
+    if _shell32.SHQueryUserNotificationState(ctypes.byref(estado)) == 0:
+        return estado.value
+    return 5
+
+
+def _esta_oculta_dwm(hwnd):
+    if not _dwmapi:
+        return False
+    cloaked = wintypes.DWORD(0)
+    # 14 = DWMWA_CLOAKED
+    hr = _dwmapi.DwmGetWindowAttribute(hwnd, 14, ctypes.byref(cloaked),
+                                       ctypes.sizeof(cloaked))
+    return hr == 0 and cloaked.value != 0
+
+
+def _info_monitor(hwnd):
+    mon = _user32.MonitorFromWindow(hwnd, 2)
+    info = _MONITORINFOEX()
+    info.cbSize = ctypes.sizeof(_MONITORINFOEX)
+    if _user32.GetMonitorInfoW(mon, ctypes.byref(info)):
+        return mon, info
+    return None, None
+
+
+def _barras_de_tareas():
+    """Devuelve los HWND de las barras de tareas (principal primero)."""
+    principal = _user32.FindWindowW("Shell_TrayWnd", None)
+    secundarias = []
+
+    def _cb(hwnd, _):
+        clase = ctypes.create_unicode_buffer(64)
+        _user32.GetClassNameW(hwnd, clase, 64)
+        if clase.value == "Shell_SecondaryTrayWnd":
+            secundarias.append(hwnd)
+        return True
+
+    _user32.EnumWindows(_WNDENUMPROC(_cb), 0)
+    resultado = []
+    if principal:
+        resultado.append(principal)
+    resultado.extend(secundarias)
+    return resultado
+
+
+def _hay_pantalla_completa_en(mon, m, ignorar_hwnds=()):
+    """True si alguna ventana visible (con o sin foco) cubre todo el monitor."""
+    encontrada = [False]
+
+    def _cb(hwnd, _):
+        if hwnd in ignorar_hwnds:
+            return True
+        if not _user32.IsWindowVisible(hwnd) or _user32.IsIconic(hwnd):
+            return True
+        if _esta_oculta_dwm(hwnd):
+            return True
+        clase = ctypes.create_unicode_buffer(256)
+        _user32.GetClassNameW(hwnd, clase, 256)
+        if clase.value in CLASES_ESCRITORIO:
+            return True
+        if _user32.MonitorFromWindow(hwnd, 2) != mon:
+            return True
+        rf = wintypes.RECT()
+        if _user32.GetWindowRect(hwnd, ctypes.byref(rf)):
+            if (rf.left <= m.left and rf.top <= m.top
+                    and rf.right >= m.right and rf.bottom >= m.bottom):
+                encontrada[0] = True
+                return False
+        return True
+
+    _user32.EnumWindows(_WNDENUMPROC(_cb), 0)
+    return encontrada[0]
+
+
+def boton_inicio_visible(tray_hwnd, rect_inicio, ignorar_hwnds=()):
+    """True solo si la barra y el botón Inicio están realmente visibles
+    y no los tapa una ventana o juego a pantalla completa."""
+    u = _user32
+    if not tray_hwnd or not u.IsWindowVisible(tray_hwnd):
+        return False
+    mon, info = _info_monitor(tray_hwnd)
+    if not info:
+        return False
+    m = info.rcMonitor
+
+    # 1) Estado global de pantalla completa / juego D3D / presentación
+    quns = _estado_notificacion_windows()
+    if quns in (1, 2, 3, 4):
+        fg = u.GetForegroundWindow()
+        if fg and fg not in ignorar_hwnds and u.MonitorFromWindow(fg, 2) == mon:
+            return False
+        if len(_barras_de_tareas()) <= 1:
+            return False
+
+    # 2) Barra oculta automáticamente: casi no queda parte dentro del monitor
+    rb = wintypes.RECT()
+    if u.GetWindowRect(tray_hwnd, ctypes.byref(rb)):
+        ancho = min(rb.right, m.right) - max(rb.left, m.left)
+        alto = min(rb.bottom, m.bottom) - max(rb.top, m.top)
+        if min(ancho, alto) < 8:
+            return False
+
+    # 3) Ventana a pantalla completa en ese monitor
+    if _hay_pantalla_completa_en(mon, m, ignorar_hwnds):
+        return False
+
+    # 4) Comprobar que el punto central del botón Inicio cae dentro del monitor
+    # y pertenece a la barra (no está tapado ni fuera de pantalla por cambio de resolución)
+    sl, st, sr, sb = rect_inicio
+    cx = (sl + sr) // 2
+    cy = (st + sb) // 2
+    if not (m.left <= cx < m.right and m.top <= cy < m.bottom):
+        return False
+    hwnd_pt = u.WindowFromPoint(wintypes.POINT(cx, cy))
+    if not hwnd_pt:
+        return False
+    raiz = u.GetAncestor(hwnd_pt, 2)  # GA_ROOT = 2
+    if raiz and raiz != tray_hwnd and raiz not in ignorar_hwnds:
+        clase = ctypes.create_unicode_buffer(128)
+        u.GetClassNameW(raiz, clase, 128)
+        if clase.value not in CLASES_INICIO:
+            return False
+    return True
 
 
 def barra_de_tareas_visible():
     """False si hay una ventana a pantalla completa en el monitor de la
-    barra o si la barra está oculta (ocultar automáticamente)."""
+    barra principal o si la barra está oculta (ocultar automáticamente)."""
     u = _user32
     barra = u.FindWindowW("Shell_TrayWnd", None)
     if not barra:
         return True
     if not u.IsWindowVisible(barra):
         return False
-    monitor_barra = u.MonitorFromWindow(barra, 2)    # 2 = el más cercano
-    info = _MONITORINFO()
-    info.cbSize = ctypes.sizeof(_MONITORINFO)
-    if not u.GetMonitorInfoW(monitor_barra, ctypes.byref(info)):
+    mon, info = _info_monitor(barra)
+    if not info:
         return True
     m = info.rcMonitor
 
-    # 1) Barra oculta automáticamente: casi no queda parte dentro del monitor
     rb = wintypes.RECT()
     if u.GetWindowRect(barra, ctypes.byref(rb)):
         ancho = min(rb.right, m.right) - max(rb.left, m.left)
@@ -101,57 +256,27 @@ def barra_de_tareas_visible():
         if min(ancho, alto) < 8:
             return False
 
-    # 2) Ventana a pantalla completa en el mismo monitor que la barra
-    primer_plano = u.GetForegroundWindow()
-    if primer_plano and primer_plano != barra:
-        clase = ctypes.create_unicode_buffer(256)
-        u.GetClassNameW(primer_plano, clase, 256)
-        if (clase.value not in CLASES_ESCRITORIO
-                and u.MonitorFromWindow(primer_plano, 2) == monitor_barra):
-            rf = wintypes.RECT()
-            if u.GetWindowRect(primer_plano, ctypes.byref(rf)):
-                if (rf.left <= m.left and rf.top <= m.top
-                        and rf.right >= m.right and rf.bottom >= m.bottom):
-                    return False
-    return True
+    return not _hay_pantalla_completa_en(mon, m)
 
-class Lector(QObject):
-    """Lee las baterías en un hilo aparte para no bloquear el indicador."""
-    nuevos = Signal(list)
 
-    def __init__(self):
-        super().__init__()
-        self._parar = threading.Event()
-        self._ahora = threading.Event()
-
-    def iniciar(self):
-        threading.Thread(target=self._bucle, daemon=True).start()
-
-    def _bucle(self):
-        while not self._parar.is_set():
-            try:
-                datos = bateria_core.obtener_dispositivos()
-            except Exception:
-                datos = []
-            self.nuevos.emit(datos)
-            self._ahora.wait(INTERVALO_S)
-            self._ahora.clear()
-
-    def actualizar_ya(self):
-        self._ahora.set()
-
-    def parar(self):
-        self._parar.set()
-        self._ahora.set()
 
 
 class SeguidorInicio(QObject):
-    """Vigila dónde está el botón Inicio, en un hilo aparte."""
-    posicion = Signal(int)    # borde izquierdo, en píxeles físicos
+    """Vigila dónde está el botón Inicio en todas las pantallas."""
+    posiciones = Signal(list)    # lista de (tray_hwnd, (left, top, right, bottom))
 
-    def __init__(self):
+    def __init__(self, activo=True):
         super().__init__()
         self._parar = threading.Event()
+        self._activo = threading.Event()
+        if activo:
+            self._activo.set()
+
+    def set_activo(self, activo):
+        if activo:
+            self._activo.set()
+        else:
+            self._activo.clear()
 
     def iniciar(self):
         threading.Thread(target=self._bucle, daemon=True).start()
@@ -161,23 +286,36 @@ class SeguidorInicio(QObject):
         try:
             with auto.UIAutomationInitializerInThread():
                 while not self._parar.is_set():
+                    if not self._activo.is_set():
+                        self._parar.wait(0.5)
+                        continue
+                    encontrados = []
                     try:
-                        barra = auto.PaneControl(ClassName="Shell_TrayWnd")
-                        boton = barra.ButtonControl(AutomationId="StartButton")
-                        if boton.Exists(1, 0.2):
-                            r = boton.BoundingRectangle
-                            if r.right <= r.left or r.left <= 0:
-                                print("Rect de Inicio no válido:",
-                                      r.left, r.top, r.right, r.bottom)
-                            else:
-                                self.posicion.emit(int(r.left))
+                        for tray_hwnd in _barras_de_tareas():
+                            if not _user32.IsWindowVisible(tray_hwnd):
+                                continue
+                            barra = auto.ControlFromHandle(tray_hwnd)
+                            if not barra:
+                                continue
+                            boton = barra.ButtonControl(
+                                AutomationId="StartButton")
+                            if boton.Exists(0.5, 0.1) and not boton.IsOffscreen:
+                                r = boton.BoundingRectangle
+                                if r.right > r.left and r.bottom > r.top:
+                                    encontrados.append(
+                                        (int(tray_hwnd),
+                                         (int(r.left), int(r.top),
+                                          int(r.right), int(r.bottom))))
+                        self.posiciones.emit(encontrados)
                     except Exception as e:
                         if repr(e) != ultimo_error:
                             ultimo_error = repr(e)
-                            print("Error buscando el botón Inicio:", ultimo_error)
+                            print("Error buscando el botón Inicio:",
+                                  ultimo_error)
                     self._parar.wait(1)
         except Exception as e:
-            print("El seguimiento del botón Inicio no ha podido arrancar:", repr(e))
+            print("El seguimiento del botón Inicio no ha podido arrancar:",
+                  repr(e))
 
     def parar(self):
         self._parar.set()
@@ -260,7 +398,8 @@ class Indicador(QWidget):
                          | Qt.WindowStaysOnTopHint | Qt.Tool)
         self.setAttribute(Qt.WA_TranslucentBackground)
         self._lector = lector
-        self._inicio_izq = None   # borde izquierdo de Inicio (px físicos)
+        self._inicios = []        # lista de (tray_hwnd, (l, t, r, b))
+        self._objetivo = None     # (tray_hwnd, rect_inicio) activo
         self._colocando = False
         self._etiquetas = []
 
@@ -279,6 +418,20 @@ class Indicador(QWidget):
         self._timer.timeout.connect(self._al_frente)
         self._timer.start(250)
         self._instalar_hook()
+        app = QApplication.instance()
+        self._pantallas_conectadas = []
+        if app is not None:
+            for s in app.screens():
+                self._conectar_pantalla(s)
+            app.screenAdded.connect(self._conectar_pantalla)
+
+    def _conectar_pantalla(self, pantalla):
+        if pantalla not in self._pantallas_conectadas:
+            pantalla.geometryChanged.connect(self._al_cambiar_geometria)
+            self._pantallas_conectadas.append(pantalla)
+
+    def _al_cambiar_geometria(self, _g=None):
+        self.reposicionar()
 
     # ----- destello -----
     def parpadear(self):
@@ -325,31 +478,84 @@ class Indicador(QWidget):
         self._poner([ItemDispositivo(d) for d in dispositivos])
 
     # ----- posición -----
-    def al_cambiar_inicio(self, izq_fisico):
-        if izq_fisico != self._inicio_izq:
-            self._inicio_izq = izq_fisico
-            self.reposicionar()
+    def _pantalla_de_hwnd(self, hwnd):
+        _, info = _info_monitor(hwnd)
+        if info:
+            ml, mt = info.rcMonitor.left, info.rcMonitor.top
+            mr, mb = info.rcMonitor.right, info.rcMonitor.bottom
+            pantallas = QApplication.screens()
+            for s in pantallas:
+                g = s.geometry()
+                if g.left() == ml and g.top() == mt:
+                    return s, info
+            cx = (ml + mr) // 2
+            cy = (mt + mb) // 2
+            s = QApplication.screenAt(QPoint(cx, cy))
+            if s is not None:
+                return s, info
+            if pantallas:
+                return min(
+                    pantallas,
+                    key=lambda sc: abs(sc.geometry().left() - ml) + abs(sc.geometry().top() - mt)
+                ), info
+        return QApplication.primaryScreen(), info
+
+    def pantalla_actual(self):
+        if self._objetivo:
+            s, _ = self._pantalla_de_hwnd(self._objetivo[0])
+            return s
+        return QApplication.primaryScreen()
+
+    def _elegir_objetivo(self):
+        try:
+            ignorar = {int(self.winId())}
+        except RuntimeError:
+            ignorar = set()
+        for tray_hwnd, rect_inicio in self._inicios:
+            if boton_inicio_visible(tray_hwnd, rect_inicio, ignorar):
+                return (tray_hwnd, rect_inicio)
+        return None
+
+    def al_cambiar_inicios(self, inicios):
+        if inicios != self._inicios:
+            self._inicios = list(inicios)
+        self._revisar_visibilidad()
 
     def reposicionar(self):
-        if self._colocando:
+        if self._colocando or not self._objetivo:
             return
         self._colocando = True
         try:
-            pantalla = QApplication.primaryScreen()
+            tray_hwnd, rect_inicio = self._objetivo
+            pantalla, info = self._pantalla_de_hwnd(tray_hwnd)
             ratio = pantalla.devicePixelRatio()
-            barra = rect_barra()
-            if barra:
-                izq, arr, der, aba = [v / ratio for v in barra]
-            else:
-                g = pantalla.geometry()
-                izq, der, aba = g.left(), g.right(), g.bottom()
-                arr = aba - 48
+            rb = wintypes.RECT()
+            if info and _user32.GetWindowRect(tray_hwnd, ctypes.byref(rb)):
+                alto_barra = rb.bottom - rb.top
+                ancho_barra = rb.right - rb.left
+                if alto_barra > ancho_barra:
+                    alto_fis = int(38 * ratio)
+                    x_fis = int(max(info.rcMonitor.left + 8 * ratio,
+                                    rb.left + 6 * ratio))
+                    y_fis = int(min(info.rcMonitor.bottom - alto_fis - 8 * ratio,
+                                    rect_inicio[3] + HUECO * ratio))
+                else:
+                    alto_fis = max(int(24 * ratio), alto_barra - int(10 * ratio))
+                    x_fis = int(rect_inicio[0] - HUECO * ratio - self.width() * ratio)
+                    y_fis = int(rb.top + 5 * ratio)
+                self.setFixedHeight(max(24, int(alto_fis / ratio)))
+                try:
+                    # 0x0015 = SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE
+                    _user32.SetWindowPos(
+                        int(self.winId()), 0, x_fis, y_fis, 0, 0, 0x0015)
+                    return
+                except RuntimeError:
+                    pass
+            g = pantalla.geometry()
+            aba = g.bottom()
+            arr = aba - 48
+            borde_derecho = (g.left() + g.right()) / 2 - 380
             self.setFixedHeight(max(24, int(aba - arr - 10)))
-            if self._inicio_izq is not None:
-                borde_derecho = self._inicio_izq / ratio - HUECO
-            else:
-                # Aún no se ha localizado Inicio: posición aproximada.
-                borde_derecho = (izq + der) / 2 - 380
             self.move(int(borde_derecho - self.width()), int(arr + 5))
         finally:
             self._colocando = False
@@ -364,15 +570,28 @@ class Indicador(QWidget):
     _cerrando = False
 
     def _revisar_visibilidad(self):
-        """Oculta el indicador si la barra de tareas no se ve.
-        Devuelve True si el indicador está visible."""
+        """Muestra el indicador solo si el ajuste está activo y el botón
+        Inicio de alguna pantalla es visible."""
         if not AJ.get("mostrar_indicador"):
-            return False                 # el ajuste de General manda
-        mostrar = barra_de_tareas_visible()
-        if mostrar and not self.isVisible():
+            if self._timer.isActive():
+                self._timer.stop()
+            if self.isVisible():
+                self.hide()
+            return False
+        if not self._timer.isActive() and not self._cerrando:
+            self._timer.start(250)
+        objetivo = self._elegir_objetivo()
+        if objetivo is None:
+            if self.isVisible():
+                self.hide()
+            return False
+        cambio = objetivo != self._objetivo
+        self._objetivo = objetivo
+        if cambio:
+            self.reposicionar()
+        if not self.isVisible():
+            self.reposicionar()
             self.show()
-        elif not mostrar and self.isVisible():
-            self.hide()
         return self.isVisible()
 
     def _al_frente(self):
@@ -392,7 +611,7 @@ class Indicador(QWidget):
 
     def _instalar_hook(self):
         def callback(hook, evento, hwnd, id_obj, id_hijo, hilo, tiempo):
-            if self._cerrando:
+            if self._cerrando or not AJ.get("mostrar_indicador"):
                 return
             self._al_frente()
             QTimer.singleShot(60, self._al_frente)   # segundo intento
@@ -412,6 +631,18 @@ class Indicador(QWidget):
         """Al salir: se quita el aviso de Windows y el temporizador."""
         self._cerrando = True
         self._timer.stop()
+        app = QApplication.instance()
+        if app is not None:
+            try:
+                app.screenAdded.disconnect(self._conectar_pantalla)
+            except (RuntimeError, TypeError):
+                pass
+        for s in self._pantallas_conectadas:
+            try:
+                s.geometryChanged.disconnect(self._al_cambiar_geometria)
+            except (RuntimeError, TypeError):
+                pass
+        self._pantallas_conectadas.clear()
         if self._hook:
             _user32.UnhookWinEvent.argtypes = [wintypes.HANDLE]
             _user32.UnhookWinEvent.restype = wintypes.BOOL
@@ -436,10 +667,9 @@ def main():
     seguidor = SeguidorInicio()
     ventana = Indicador(lector)
     lector.nuevos.connect(ventana.mostrar)
-    seguidor.posicion.connect(ventana.al_cambiar_inicio)
+    seguidor.posiciones.connect(ventana.al_cambiar_inicios)
     app.aboutToQuit.connect(lector.parar)
     app.aboutToQuit.connect(seguidor.parar)
-    ventana.show()
     lector.iniciar()
     seguidor.iniciar()
     sys.exit(app.exec())
