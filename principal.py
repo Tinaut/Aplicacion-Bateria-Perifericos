@@ -63,8 +63,8 @@ def subtitulo_html(d, con_valor=True):
     if con_valor and d["estado"] != "Cargando" and (d["nivel"] is not None or d["nivel_texto"]):
         partes.append(f'<span style="color:{color};">{texto}</span>')
     if d["estado"] == "Cargando":
-        etiqueta = "⚡ Cargando" if con_valor else "⚡ En carga"
-        partes.append(f'<span style="color:{VERDE_CARGA};">{etiqueta}</span>')
+        if con_valor:
+            partes.append(f'<span style="color:{VERDE_CARGA};">⚡ Cargando</span>')
     else:
         partes.append(d["estado"])
     c = conexion(d)
@@ -888,6 +888,20 @@ class Panel(QWidget):
         self._grupo.idClicked.connect(self._cambiar_pestana)
         raiz.addWidget(marco_tabs)
 
+        # Vista previa fija arriba (solo visible en la pestaña Diseño)
+        cont_prev = QWidget()
+        lay_prev = QHBoxLayout(cont_prev)
+        lay_prev.setContentsMargins(0, 0, 0, 0)
+        lay_prev.addStretch(1)
+        lay_prev.addWidget(VistaPreviaIndicador())
+        lay_prev.addStretch(1)
+        self._marco_prev = bloque_ajuste(
+            "Vista previa",
+            "Así se verá el indicador en tu barra de tareas.",
+            cont_prev)
+        self._marco_prev.setVisible(pestana == 2)
+        raiz.addWidget(self._marco_prev)
+
         # Páginas: solo se ve una, dentro de una zona con scroll de altura fija.
         self._paginas = [self._crear_dispositivos(t), self._crear_general(t),
                          self._crear_diseno(t)]
@@ -956,14 +970,23 @@ class Panel(QWidget):
         disponible = pantalla.availableGeometry().height()
         tope = min(330, max(160, disponible - 340))
         h = max(160, min(int(h), tope))
+        if hasattr(self, "_marco_prev") and not self._marco_prev.isHidden():
+            prev_h = self._marco_prev.layout().totalHeightForWidth(ANCHO_PANEL - 32)
+            if prev_h <= 0:
+                prev_h = self._marco_prev.sizeHint().height()
+            h = max(120, h - int(prev_h) - 12)
         self._scroll.setFixedHeight(h)
         lay = self.layout()
         lay.invalidate()
         lay.activate()
+        if hasattr(self, "_marco_prev") and not self._marco_prev.isHidden() and getattr(self, "_altura_fija", 0) > 0:
+            self.setFixedHeight(self._altura_fija)
+            return
         total = lay.totalHeightForWidth(ANCHO_PANEL)
         if total <= 0:
             total = lay.sizeHint().height()
-        self.setFixedHeight(max(int(total), 200))
+        self._altura_fija = max(int(total), 200)
+        self.setFixedHeight(self._altura_fija)
 
     # ----- páginas -----
     def _crear_dispositivos(self, t):
@@ -1098,17 +1121,6 @@ class Panel(QWidget):
             f"color: {t.suave}; font-size: 11px; font-weight: bold;"
             "background: transparent;")
         lay.addWidget(etiqueta)
-
-        cont_prev = QWidget()
-        lay_prev = QHBoxLayout(cont_prev)
-        lay_prev.setContentsMargins(0, 2, 0, 2)
-        lay_prev.addStretch(1)
-        lay_prev.addWidget(VistaPreviaIndicador())
-        lay_prev.addStretch(1)
-        lay.addWidget(bloque_ajuste(
-            "Vista previa",
-            "Así se verá el indicador en tu barra de tareas.",
-            cont_prev))
 
         lay.addWidget(bloque_ajuste(
             "Tema", "Claro, oscuro o el mismo que Windows.",
@@ -1297,6 +1309,8 @@ class Panel(QWidget):
     def _cambiar_pestana(self, i):
         for j, pagina in enumerate(self._paginas):
             pagina.setVisible(j == i)
+        if hasattr(self, "_marco_prev") and shiboken6.isValid(self._marco_prev):
+            self._marco_prev.setVisible(i == 2)
         self._scroll.verticalScrollBar().setValue(0)
         self._ajustar()
         if self.isVisible():
