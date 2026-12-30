@@ -1515,8 +1515,8 @@ class IndicadorClicable(Indicador):
     entrado = Signal()
     salido = Signal()
 
-    def __init__(self, lector, esta_abierto=None):
-        super().__init__(lector)
+    def __init__(self, lector, esta_abierto=None, al_salir=None):
+        super().__init__(lector, al_salir=al_salir)
         self._esta_abierto = esta_abierto
         self._ignorar_release = False
 
@@ -1749,7 +1749,6 @@ def main():
 
     sincronizar_inicio()
     lector = Lector()
-    bandeja = BandejaClicable(lector)
     seguidor = SeguidorInicio(activo=AJ.get("mostrar_indicador"))
 
     def cerrar_app():
@@ -1766,8 +1765,10 @@ def main():
         QApplication.quit()
         QTimer.singleShot(250, lambda: os._exit(0))
 
+    bandeja = BandejaClicable(lector, al_salir=cerrar_app)
     panel = Panel(lector, al_salir=cerrar_app)
-    ventana = IndicadorClicable(lector, esta_abierto=panel.isVisible)
+    ventana = IndicadorClicable(lector, esta_abierto=panel.isVisible,
+                                al_salir=cerrar_app)
     tarjeta = Tarjeta()
     aviso = Aviso()
     distribuidor = Distribuidor(bandeja, ventana, tarjeta, panel, aviso)

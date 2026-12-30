@@ -116,16 +116,17 @@ class Lector(QObject):
 
 
 class Bandeja(QObject):
-    def __init__(self, lector):
+    def __init__(self, lector, al_salir=None):
         super().__init__()
         self._lector = lector
+        self._al_salir = al_salir or QApplication.quit
         self._iconos = {}      # clave -> (QSystemTrayIcon, QMenu)
 
     def _crear(self, icono):
         menu = QMenu()
         menu.addAction("Actualizar ahora", self._lector.actualizar_ya)
         menu.addSeparator()
-        menu.addAction("Salir", QApplication.quit)
+        menu.addAction("Salir", self._al_salir)
         ti = QSystemTrayIcon(icono, self)
         ti.setContextMenu(menu)
         ti.show()

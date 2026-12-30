@@ -404,11 +404,12 @@ class ItemDispositivo(QWidget):
 class Indicador(QWidget):
     _aviso_swp = False
 
-    def __init__(self, lector):
+    def __init__(self, lector, al_salir=None):
         super().__init__(None, Qt.FramelessWindowHint
                          | Qt.WindowStaysOnTopHint | Qt.Tool)
         self.setAttribute(Qt.WA_TranslucentBackground)
         self._lector = lector
+        self._al_salir = al_salir or QApplication.quit
         self._inicios = []        # lista de (tray_hwnd, (l, t, r, b))
         self._objetivo = None     # (tray_hwnd, rect_inicio) activo
         self._colocando = False
@@ -672,7 +673,7 @@ class Indicador(QWidget):
         menu = QMenu(self)
         menu.addAction("Actualizar ahora", self._lector.actualizar_ya)
         menu.addSeparator()
-        menu.addAction("Salir", QApplication.quit)
+        menu.addAction("Salir", self._al_salir)
         menu.exec(e.globalPos())
 
 
