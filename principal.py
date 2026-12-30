@@ -23,8 +23,9 @@ from ajustes import AJ, inicio_activado, poner_inicio, sincronizar_inicio
 from bandeja import Bandeja, Lector
 from bateria_core import buscar_headsetcontrol
 from iconos import ICONOS_DISPONIBLES, dibujar_icono, dibujar_logo, tipo_icono
-from indicador import (ALERTA, VERDE_CARGA, Indicador, SeguidorInicio,
-                       en_pantalla_completa, rect_barra, texto_y_color)
+from indicador import (ALERTA, VERDE_CARGA, Indicador, ItemDispositivo,
+                       SeguidorInicio, en_pantalla_completa, rect_barra,
+                       texto_y_color)
 from temas import (ACENTOS, ESTILOS, PALETA_NIVELES, TEMAS, pintar_fondo,
                    tema)
 
@@ -536,6 +537,7 @@ class DescargaHC(QObject):
 # ---------- Efecto y sonido al conectar o retirar ----------
 class Eventos(QObject):
     probar = Signal()
+    probar_aviso = Signal()
 
 
 EV = Eventos()
@@ -571,7 +573,35 @@ def control_efecto():
         f"QPushButton:hover {{ background: {t.hover}; }}")
     b.clicked.connect(lambda _=False: EV.probar.emit())
     lay.addWidget(b)
+    b2 = QPushButton("Probar aviso")
+    b2.setCursor(Qt.PointingHandCursor)
+    b2.setStyleSheet(b.styleSheet())
+    b2.clicked.connect(lambda _=False: EV.probar_aviso.emit())
+    lay.addWidget(b2)
     return cont
+
+
+class VistaPreviaIndicador(QWidget):
+    """Muestra en vivo cómo queda el indicador de la barra de tareas."""
+
+    def __init__(self):
+        super().__init__()
+        self.setFixedHeight(38)
+        lay = QHBoxLayout(self)
+        margen = 18 if tema().estilo == "capsula" else 12
+        lay.setContentsMargins(margen, 0, margen, 0)
+        lay.setSpacing(14)
+        muestras = [
+            {"nombre": "Auriculares", "tipo": "auriculares", "nivel": 82,
+             "nivel_texto": None, "estado": "En uso"},
+            {"nombre": "Logitech Mouse", "tipo": "bluetooth", "nivel": 15,
+             "nivel_texto": None, "estado": "Conectado"},
+        ]
+        for m in muestras:
+            lay.addWidget(ItemDispositivo(m))
+
+    def paintEvent(self, _):
+        pintar_fondo(self, total=True)
 
 
 # ---------- Aviso propio ----------
@@ -1007,6 +1037,17 @@ class Panel(QWidget):
             f"color: {t.suave}; font-size: 11px; font-weight: bold;"
             "background: transparent;")
         lay.addWidget(etiqueta)
+
+        cont_prev = QWidget()
+        lay_prev = QHBoxLayout(cont_prev)
+        lay_prev.setContentsMargins(0, 2, 0, 2)
+        lay_prev.addStretch(1)
+        lay_prev.addWidget(VistaPreviaIndicador())
+        lay_prev.addStretch(1)
+        lay.addWidget(bloque_ajuste(
+            "Vista previa",
+            "Así se verá el indicador en tu barra de tareas.",
+            cont_prev))
 
         lay.addWidget(bloque_ajuste(
             "Tema", "Claro, oscuro o el mismo que Windows.",
@@ -1592,6 +1633,11 @@ class Distribuidor(QObject):
     def probar(self):
         self.evento("conectado", "Dispositivo de prueba")
 
+    def probar_aviso(self):
+        self._aviso.mostrar(
+            "Batería baja", "Dispositivo de prueba: 15%",
+            pantalla=self._ventana.pantalla_actual())
+
     def _avisos(self, lista):
         umbral_global = AJ.get("umbral_bajo")
         umbrales = AJ.get("umbrales_dispositivos")
@@ -1717,6 +1763,7 @@ def main():
 
     AJ.cambiado.connect(al_cambiar_ajuste)
     EV.probar.connect(distribuidor.probar)
+    EV.probar_aviso.connect(distribuidor.probar_aviso)
     lector.nuevos.connect(distribuidor.repartir)
     seguidor.posiciones.connect(ventana.al_cambiar_inicios)
     ventana.entrado.connect(espera.start)
