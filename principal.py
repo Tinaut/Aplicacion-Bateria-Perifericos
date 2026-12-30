@@ -1499,8 +1499,8 @@ class Panel(QWidget):
             self._colocar()
 
     def abrir(self):
-        # Evita que el clic que acaba de cerrar el panel lo reabra.
-        if time.monotonic() - self._cerrado < 0.6:
+        # Evita que el mismo clic que acaba de cerrar el panel lo reabra.
+        if time.monotonic() - self._cerrado < 0.15:
             return
         pos = QCursor.pos()
         self._pantalla_abierta = QApplication.screenAt(pos) or QApplication.primaryScreen()

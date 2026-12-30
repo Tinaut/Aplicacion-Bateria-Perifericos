@@ -254,6 +254,7 @@ class TestPanelYSeguidor(unittest.TestCase):
             panel.abrir()
             # Al reabrir siempre vuelve a la pestaña 0 (Dispositivos)
             self.assertEqual(panel._grupo.checkedId(), 0)
+            self.assertTrue(panel.isVisible())
         finally:
             panel.close()
 
@@ -497,6 +498,7 @@ class TestPanelYSeguidor(unittest.TestCase):
             panel.abrir()
             # Al reabrir siempre vuelve a la pestaña 0 (Dispositivos)
             self.assertEqual(panel._grupo.checkedId(), 0)
+            self.assertTrue(panel.isVisible())
         finally:
             panel.close()
 
