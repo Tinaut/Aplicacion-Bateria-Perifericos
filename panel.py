@@ -15,8 +15,9 @@ from ajustes import AJ, inicio_activado, poner_inicio
 from bateria_core import buscar_headsetcontrol
 from iconos import ICONOS_DISPONIBLES, tipo_icono
 from indicador import ALERTA, VERDE_CARGA, en_pantalla_completa, texto_y_color
-from temas import (ESTILOS, TEMAS, aplicar_estilo_dialogo, aplicar_estilo_menu,
-                   pintar_fondo, tema)
+from temas import (ESTILOS, TEMAS, actualizar_region_win11,
+                   aplicar_estilo_dialogo, aplicar_estilo_menu, pintar_fondo,
+                   tema)
 from widgets import (ANCHO_PANEL, MARGEN_SCROLL, BarraNivel, CuadroIcono,
                      DescargaHC, IconoBateria, Interruptor, LogoApp, OjoVisible,
                      Segmentado, VistaPreviaIndicador, _animar_entrada,
@@ -872,6 +873,7 @@ class Panel(QWidget):
 
     def resizeEvent(self, e):
         super().resizeEvent(e)
+        actualizar_region_win11(self)
         if self.isVisible() and self._x is not None:
             self._colocar()
 

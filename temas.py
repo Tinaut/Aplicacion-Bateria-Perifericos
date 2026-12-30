@@ -45,14 +45,13 @@ def pintar_fondo(widget, total=False, destello=False):
     p = QPainter(widget)
     p.setRenderHint(QPainter.Antialiasing)
     blur = bool(AJ.get("desenfoque_win11")) and not total
+    if t.estilo == "capsula":
+        radio = min(widget.width(), widget.height()) / 2 if total else 18
+    else:
+        radio = 8 if total else 10
     if blur:
-        radio = 8
         zona = QRectF(widget.rect()).adjusted(0.75, 0.75, -0.75, -0.75)
     else:
-        if t.estilo == "capsula":
-            radio = min(widget.width(), widget.height()) / 2 if total else 18
-        else:
-            radio = 8 if total else 10
         zona = QRectF(widget.rect()).adjusted(2, 2, -2, -2)
         # Sombra sutil exterior para separar la ventana del fondo (estilo Win11)
         sombra = QColor(0, 0, 0, 55 if t.oscuro else 30)
@@ -143,6 +142,36 @@ def aplicar_estilo_dialogo(dlg):
     return dlg
 
 
+def actualizar_region_win11(widget, total=False):
+    """Recorta el HWND al borde redondeado para que el blur Acrylic no sobresalga."""
+    try:
+        if sys.getwindowsversion().build < 22000:
+            return
+        hwnd = int(widget.winId())
+        user32 = ctypes.windll.user32
+        if not AJ.get("desenfoque_win11"):
+            user32.SetWindowRgn(hwnd, 0, True)
+            return
+        w_log, h_log = widget.width(), widget.height()
+        if w_log <= 0 or h_log <= 0:
+            return
+        dpr = float(widget.devicePixelRatioF() or 1.0)
+        w = max(1, int(round(w_log * dpr)))
+        h = max(1, int(round(h_log * dpr)))
+        t = tema()
+        if t.estilo == "capsula":
+            radio = min(w_log, h_log) / 2.0 if total else 18.0
+        else:
+            radio = 8.0 if total else 10.0
+        diam = max(2, int(round(radio * 2.0 * dpr)))
+        hrgn = ctypes.windll.gdi32.CreateRoundRectRgn(0, 0, w + 1, h + 1, diam, diam)
+        if hrgn:
+            if not user32.SetWindowRgn(hwnd, hrgn, True):
+                ctypes.windll.gdi32.DeleteObject(hrgn)
+    except Exception:
+        pass
+
+
 def aplicar_desenfoque_win11(widget):
     """Activa o desactiva el efecto Acrylic nativo en Windows 11 (build >= 22000)."""
     try:
@@ -162,5 +191,6 @@ def aplicar_desenfoque_win11(widget):
         tipo = ctypes.c_int(3 if activo else 1)
         dwmapi.DwmSetWindowAttribute(
             hwnd, 38, ctypes.byref(tipo), ctypes.sizeof(tipo))
+        actualizar_region_win11(widget)
     except Exception:
         pass

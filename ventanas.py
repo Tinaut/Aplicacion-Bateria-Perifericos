@@ -5,7 +5,7 @@ from PySide6.QtWidgets import (QApplication, QFrame, QHBoxLayout, QLabel,
 
 from ajustes import AJ
 from indicador import ALERTA, VERDE_CARGA
-from temas import pintar_fondo, tema
+from temas import actualizar_region_win11, pintar_fondo, tema
 from widgets import (ANCHO_AVISO, ANCHO_TARJETA, SEGUNDOS_AVISO,
                      IconoBateria, _animar_entrada, boton_icono, css_scroll,
                      css_suave, css_titulo, cuadro_icono, subtitulo_html,
@@ -126,6 +126,10 @@ class Aviso(QWidget):
     def mouseReleaseEvent(self, e):
         self.hide()
 
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        actualizar_region_win11(self)
+
     def paintEvent(self, _):
         pintar_fondo(self)
 
@@ -200,6 +204,10 @@ class Tarjeta(QWidget):
         x = max(g.left() + 8, min(x, g.right() - self.width() - 8))
         self.move(int(x), int(ventana.y() - self.height() - 8))
         _animar_entrada(self, 110)
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        actualizar_region_win11(self)
 
     def paintEvent(self, _):
         pintar_fondo(self)
