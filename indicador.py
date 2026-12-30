@@ -78,6 +78,8 @@ _user32.WindowFromPoint.argtypes = [wintypes.POINT]
 _user32.WindowFromPoint.restype = wintypes.HWND
 _user32.GetAncestor.argtypes = [wintypes.HWND, wintypes.UINT]
 _user32.GetAncestor.restype = wintypes.HWND
+_user32.GetWindow.argtypes = [wintypes.HWND, wintypes.UINT]
+_user32.GetWindow.restype = wintypes.HWND
 _user32.EnumWindows.argtypes = [_WNDENUMPROC, wintypes.LPARAM]
 _user32.EnumWindows.restype = wintypes.BOOL
 
@@ -473,21 +475,29 @@ class Indicador(QWidget):
 
     def _poner(self, widgets):
         margen = 18 if tema().estilo == "capsula" else 12
-        self._layout.setContentsMargins(margen, 0, margen, 0)
-        # Se quitan los widgets viejos al momento para que no cuenten
-        # en el cálculo del ancho.
-        for e in self._etiquetas:
-            self._layout.removeWidget(e)
-            e.setParent(None)
-            e.deleteLater()
-        self._etiquetas = []
-        for w in widgets:
-            self._layout.addWidget(w)
-            self._etiquetas.append(w)
-        self._layout.activate()
-        self.adjustSize()
-        self.reposicionar()
-        self.update()
+        self.setUpdatesEnabled(False)
+        try:
+            self._layout.setContentsMargins(margen, 0, margen, 0)
+            # Se quitan los widgets viejos al momento para que no cuenten
+            # en el cálculo del ancho.
+            for e in self._etiquetas:
+                self._layout.removeWidget(e)
+                e.setParent(None)
+                e.deleteLater()
+            self._etiquetas = []
+            for w in widgets:
+                self._layout.addWidget(w)
+                self._etiquetas.append(w)
+            self._layout.activate()
+            self._colocando = True
+            try:
+                self.adjustSize()
+            finally:
+                self._colocando = False
+            self.reposicionar()
+            self.update()
+        finally:
+            self.setUpdatesEnabled(True)
 
     def mostrar(self, dispositivos):
         if not dispositivos:
@@ -614,6 +624,17 @@ class Indicador(QWidget):
             self.show()
         return self.isVisible()
 
+    def _encima_de_barra(self, my_hwnd, tray_hwnd):
+        """True si my_hwnd ya está por encima de tray_hwnd en el orden Z."""
+        cur = _user32.GetWindow(tray_hwnd, 3)  # 3 = GW_HWNDPREV
+        pasos = 0
+        while cur and pasos < 30:
+            if cur == my_hwnd:
+                return True
+            cur = _user32.GetWindow(cur, 3)
+            pasos += 1
+        return False
+
     def _al_frente(self):
         if self._cerrando or self._en_menu:
             return
@@ -622,8 +643,11 @@ class Indicador(QWidget):
         try:
             if not self._revisar_visibilidad():
                 return
+            my_hwnd = int(self.winId())
+            if self._objetivo and self._encima_de_barra(my_hwnd, self._objetivo[0]):
+                return
             # -1 = HWND_TOPMOST; 0x13 = NOMOVE | NOSIZE | NOACTIVATE
-            ok = _user32.SetWindowPos(int(self.winId()), HWND_TOPMOST,
+            ok = _user32.SetWindowPos(my_hwnd, HWND_TOPMOST,
                                       0, 0, 0, 0, 0x13)
         except RuntimeError:        # la ventana ya se ha destruido
             return

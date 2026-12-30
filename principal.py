@@ -281,7 +281,11 @@ def _animar_entrada(widget, duracion=140):
     anim = getattr(widget, "_anim_entrada", None)
     if anim is not None:
         anim.stop()
+    if widget.isVisible() and widget.windowOpacity() > 0.9:
+        widget.setWindowOpacity(1.0)
+        return
     widget.setWindowOpacity(0.0)
+    widget.show()
     anim = QPropertyAnimation(widget, b"windowOpacity", widget)
     anim.setDuration(duracion)
     anim.setStartValue(0.0)
@@ -713,7 +717,6 @@ class Aviso(QWidget):
             self.setFixedHeight(int(h))
         pantalla = pantalla or QApplication.primaryScreen()
         self._colocar(pantalla)
-        self.show()
         _animar_entrada(self)
         QTimer.singleShot(0, lambda p=pantalla: self._colocar(p))
         self._temporizador.start()
@@ -775,7 +778,6 @@ class Tarjeta(QWidget):
         x = ventana.x() + ventana.width() // 2 - self.width() // 2
         x = max(g.left() + 8, min(x, g.right() - self.width() - 8))
         self.move(int(x), int(ventana.y() - self.height() - 8))
-        self.show()
         _animar_entrada(self, 110)
 
     def paintEvent(self, _):
@@ -914,8 +916,7 @@ class Panel(QWidget):
             self.actualizar(*self._ultimo)
         # Los widgets nuevos tardan un instante en contar como visibles:
         # la altura se recalcula cuando ya lo son.
-        QTimer.singleShot(40, self._terminar_reconstruir)
-        QTimer.singleShot(150, self._terminar_reconstruir)
+        QTimer.singleShot(50, self._terminar_reconstruir)
 
     def _terminar_reconstruir(self):
         self._ajustar()
@@ -1450,29 +1451,33 @@ class Panel(QWidget):
                 and shiboken6.isValid(self._lista_desc)
                 and shiboken6.isValid(self._sub)):
             return
-        vaciar(self._lista)
-        n = len(conectados)
-        if n == 0:
-            ninguno = QLabel("Ninguno")
-            ninguno.setStyleSheet(
-                f"color: {t.apagado}; font-size: 12px; background: transparent;")
-            self._lista.addWidget(ninguno)
-        self._actualizar_subtitulo()
-        for d in conectados:
-            self._lista.addWidget(self._fila(d))
+        self.setUpdatesEnabled(False)
+        try:
+            vaciar(self._lista)
+            n = len(conectados)
+            if n == 0:
+                ninguno = QLabel("Ninguno")
+                ninguno.setStyleSheet(
+                    f"color: {t.apagado}; font-size: 12px; background: transparent;")
+                self._lista.addWidget(ninguno)
+            self._actualizar_subtitulo()
+            for d in conectados:
+                self._lista.addWidget(self._fila(d))
 
-        vaciar(self._lista_desc)
-        self._n_desc = len(desconectados)
-        for d in desconectados:
-            self._lista_desc.addWidget(self._fila_desconectada(d))
-        hay = self._n_desc > 0
-        self._texto_cab_desc()
-        self._cab_desc.setVisible(hay)
-        self._cont_desc.setVisible(hay and self._desc_abierto)
+            vaciar(self._lista_desc)
+            self._n_desc = len(desconectados)
+            for d in desconectados:
+                self._lista_desc.addWidget(self._fila_desconectada(d))
+            hay = self._n_desc > 0
+            self._texto_cab_desc()
+            self._cab_desc.setVisible(hay)
+            self._cont_desc.setVisible(hay and self._desc_abierto)
 
-        self._ajustar()
-        if self.isVisible():
-            self._colocar()
+            self._ajustar()
+            if self.isVisible():
+                self._colocar()
+        finally:
+            self.setUpdatesEnabled(True)
 
     # ----- posición -----
     def _colocar(self):
@@ -1513,13 +1518,11 @@ class Panel(QWidget):
         self._actualizar_hc()
         self._ajustar()
         self._colocar()
-        self.show()
         _animar_entrada(self)
         self.activateWindow()
         self._actualizar_subtitulo()
         self._tim_rel.start()
         QTimer.singleShot(0, self._reponer)
-        QTimer.singleShot(80, self._reponer)
 
     def hideEvent(self, e):
         self._cerrado = time.monotonic()
