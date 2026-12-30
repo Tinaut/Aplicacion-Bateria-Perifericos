@@ -238,6 +238,24 @@ class TestPanelYSeguidor(unittest.TestCase):
         seg.set_activo(False)
         self.assertFalse(seg._activo.is_set())
 
+    def test_panel_siempre_abre_en_dispositivos_y_no_salta_al_cambiar_pestana(self):
+        lector = MagicMock()
+        panel = principal.Panel(lector)
+        try:
+            panel.abrir()
+            y_inicial = panel.y()
+            panel._grupo.button(2).setChecked(True)
+            panel._cambiar_pestana(2)
+            # Cambiar de pestaña no debe mover el panel verticalmente
+            self.assertEqual(panel.y(), y_inicial)
+            panel.hide()
+            panel._cerrado = 0.0
+            panel.abrir()
+            # Al reabrir siempre vuelve a la pestaña 0 (Dispositivos)
+            self.assertEqual(panel._grupo.checkedId(), 0)
+        finally:
+            panel.close()
+
 
 class TestIntegracionWindows(unittest.TestCase):
     def test_lectura_real_y_barras_windows(self):
@@ -381,6 +399,24 @@ class TestPanelYSeguidor(unittest.TestCase):
         self.assertTrue(seg._activo.is_set())
         seg.set_activo(False)
         self.assertFalse(seg._activo.is_set())
+
+    def test_panel_siempre_abre_en_dispositivos_y_no_salta_al_cambiar_pestana(self):
+        lector = MagicMock()
+        panel = principal.Panel(lector)
+        try:
+            panel.abrir()
+            y_inicial = panel.y()
+            panel._grupo.button(2).setChecked(True)
+            panel._cambiar_pestana(2)
+            # Cambiar de pestaña no debe mover el panel verticalmente
+            self.assertEqual(panel.y(), y_inicial)
+            panel.hide()
+            panel._cerrado = 0.0
+            panel.abrir()
+            # Al reabrir siempre vuelve a la pestaña 0 (Dispositivos)
+            self.assertEqual(panel._grupo.checkedId(), 0)
+        finally:
+            panel.close()
 
 
 class TestIntegracionWindows(unittest.TestCase):

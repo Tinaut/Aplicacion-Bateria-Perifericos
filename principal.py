@@ -782,6 +782,8 @@ class Panel(QWidget):
         self.setFixedWidth(ANCHO_PANEL)
         self._lector = lector
         self._x = None
+        self._y_arriba = False
+        self._pantalla_abierta = None
         self._cerrado = 0.0
         self._desc_abierto = True
         self._n_desc = 0
@@ -1453,12 +1455,11 @@ class Panel(QWidget):
 
     # ----- posición -----
     def _colocar(self):
-        pos = QCursor.pos()
-        pantalla = QApplication.screenAt(pos) or QApplication.primaryScreen()
+        pantalla = self._pantalla_abierta or QApplication.primaryScreen()
         g = pantalla.availableGeometry()
         x = self._x if self._x is not None else g.right() - self.width() - 8
         x = max(g.left() + 8, min(x, g.right() - self.width() - 8))
-        if pos.y() < g.center().y():
+        if self._y_arriba:
             y = g.top() + 8
         else:
             y = g.bottom() - self.height() - 8
@@ -1478,9 +1479,16 @@ class Panel(QWidget):
 
     def abrir(self):
         # Evita que el clic que acaba de cerrar el panel lo reabra.
-        if time.monotonic() - self._cerrado < 0.3:
+        if time.monotonic() - self._cerrado < 0.6:
             return
-        self._x = QCursor.pos().x() - ANCHO_PANEL // 2
+        pos = QCursor.pos()
+        self._pantalla_abierta = QApplication.screenAt(pos) or QApplication.primaryScreen()
+        g = self._pantalla_abierta.availableGeometry()
+        self._y_arriba = pos.y() < g.top() + 120
+        self._x = pos.x() - ANCHO_PANEL // 2
+        if self._grupo is not None and self._grupo.button(0) is not None:
+            self._grupo.button(0).setChecked(True)
+            self._cambiar_pestana(0)
         self._actualizar_hc()
         self._ajustar()
         self._colocar()
@@ -1506,6 +1514,11 @@ class IndicadorClicable(Indicador):
     entrado = Signal()
     salido = Signal()
 
+    def __init__(self, lector, esta_abierto=None):
+        super().__init__(lector)
+        self._esta_abierto = esta_abierto
+        self._ignorar_release = False
+
     def enterEvent(self, e):
         self.entrado.emit()
         super().enterEvent(e)
@@ -1514,8 +1527,18 @@ class IndicadorClicable(Indicador):
         self.salido.emit()
         super().leaveEvent(e)
 
+    def mousePressEvent(self, e):
+        if e.button() == Qt.LeftButton and self._esta_abierto and self._esta_abierto():
+            self._ignorar_release = True
+        else:
+            self._ignorar_release = False
+        super().mousePressEvent(e)
+
     def mouseReleaseEvent(self, e):
         if e.button() == Qt.LeftButton:
+            if self._ignorar_release:
+                self._ignorar_release = False
+                return
             self.clicado.emit()
 
 
@@ -1727,8 +1750,8 @@ def main():
     lector = Lector()
     bandeja = BandejaClicable(lector)
     seguidor = SeguidorInicio(activo=AJ.get("mostrar_indicador"))
-    ventana = IndicadorClicable(lector)
     panel = Panel(lector)
+    ventana = IndicadorClicable(lector, esta_abierto=panel.isVisible)
     tarjeta = Tarjeta()
     aviso = Aviso()
     distribuidor = Distribuidor(bandeja, ventana, tarjeta, panel, aviso)
