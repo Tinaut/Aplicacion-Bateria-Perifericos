@@ -766,6 +766,7 @@ class Tarjeta(QWidget):
 # ---------- Panel con pestañas ----------
 class Panel(QWidget):
     """Panel de tamaño fijo con pestañas y scroll. Se cierra al hacer clic fuera."""
+    cerrado = Signal()
 
     def __init__(self, lector, al_salir=None):
         super().__init__(None, Qt.Popup | Qt.FramelessWindowHint)
@@ -1507,6 +1508,7 @@ class Panel(QWidget):
         self._cerrado = time.monotonic()
         self._tim_rel.stop()
         super().hideEvent(e)
+        self.cerrado.emit()
 
     def paintEvent(self, _):
         pintar_fondo(self)
@@ -1807,6 +1809,8 @@ def main():
     ventana.salido.connect(ocultar_tarjeta)
     ventana.clicado.connect(ocultar_tarjeta)
     ventana.clicado.connect(panel.abrir)
+    panel.cerrado.connect(lambda: QTimer.singleShot(0, ventana._al_frente))
+    panel.cerrado.connect(lambda: QTimer.singleShot(25, ventana._al_frente))
     bandeja.clicado.connect(panel.abrir)
     app.aboutToQuit.connect(lector.parar)
     app.aboutToQuit.connect(seguidor.parar)

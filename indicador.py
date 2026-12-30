@@ -604,7 +604,7 @@ class Indicador(QWidget):
     def _al_frente(self):
         if self._cerrando or self._en_menu:
             return
-        if QApplication.activePopupWidget() is not None:
+        if isinstance(QApplication.activePopupWidget(), QMenu):
             return
         try:
             if not self._revisar_visibilidad():
