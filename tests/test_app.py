@@ -448,22 +448,31 @@ class TestIconos(unittest.TestCase):
         prefs = {
             "umbral_bajo": 20,
             "umbrales_dispositivos": {},
+            "alias": {},
             "no_molestar_juego": False,
             "avisar_carga_completa": True,
             "notificar_bateria_baja": True,
             "sonido": False,
         }
         with patch.object(ajustes.AJ, "get", side_effect=lambda k: prefs.get(k)):
-            dist._avisos([{"nombre": "Cascos", "tipo": "auriculares", "nivel": 85,
-                          "nivel_texto": None, "estado": "Cargando", "conectado": True}])
-            av.mostrar.assert_not_called()
+            # Mientras carga (incluso si el firmware reporta 100 o None) no dispara falso aviso
             dist._avisos([{"nombre": "Cascos", "tipo": "auriculares", "nivel": 100,
                           "nivel_texto": None, "estado": "Cargando", "conectado": True}])
+            av.mostrar.assert_not_called()
+            # Al terminar la carga y pasar a En uso al 100%, sí avisa una vez
+            dist._avisos([{"nombre": "Cascos", "tipo": "auriculares", "nivel": 100,
+                          "nivel_texto": None, "estado": "En uso", "conectado": True}])
             av.mostrar.assert_called_once()
             self.assertEqual(av.mostrar.call_args[0][0], "Carga completa")
             self.assertEqual(av.mostrar.call_args[0][2], "carga_completa")
             # No vuelve a avisar en la siguiente lectura mientras siga al 100%
             dist._avisos([{"nombre": "Cascos", "tipo": "auriculares", "nivel": 100,
+                          "nivel_texto": None, "estado": "En uso", "conectado": True}])
+            av.mostrar.assert_called_once()
+            # Si carga con nivel None y se desconecta a media carga (60%), no avisa
+            dist._avisos([{"nombre": "Raton", "tipo": "bluetooth", "nivel": None,
+                          "nivel_texto": None, "estado": "Cargando", "conectado": True}])
+            dist._avisos([{"nombre": "Raton", "tipo": "bluetooth", "nivel": 60,
                           "nivel_texto": None, "estado": "En uso", "conectado": True}])
             av.mostrar.assert_called_once()
 

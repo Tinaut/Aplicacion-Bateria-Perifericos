@@ -194,20 +194,22 @@ class Distribuidor(QObject):
     def _avisos(self, lista):
         umbral_global = AJ.get("umbral_bajo")
         umbrales = AJ.get("umbrales_dispositivos")
+        alias = AJ.get("alias") or {}
         silenciado = self._silenciado()
         for d in lista:
             if not d.get("conectado", True):
                 continue
-            if d["nivel"] is None or d["nivel"] < 0:
-                continue
             clave = clave_evento(d)
-            umbral = umbrales.get(clave, umbral_global)
+            nombre = alias.get(clave, d["nombre"])
             cargando = d["estado"] == "Cargando"
             if cargando:
                 self._cargando_prev.add(clave)
+                self._avisados.discard(clave)   # se rearma el aviso de batería baja
+                continue
+            if d["nivel"] is None or d["nivel"] < 0:
+                continue
             if (clave in self._cargando_prev
                     and d["nivel"] >= 98
-                    and (not cargando or d["nivel"] >= 99)
                     and clave not in self._carga_completa_avisados):
                 self._carga_completa_avisados.add(clave)
                 self._cargando_prev.discard(clave)
@@ -216,13 +218,14 @@ class Distribuidor(QObject):
                         reproducir("carga_completa")
                     self._aviso.mostrar(
                         "Carga completa",
-                        f"{d['nombre']}: batería lista al {d['nivel']}%",
+                        f"{nombre}: batería lista al {d['nivel']}%",
                         "carga_completa",
                         pantalla=self._ventana.pantalla_actual())
-            elif not cargando and d["nivel"] < 90:
+            elif d["nivel"] < 90:
                 self._cargando_prev.discard(clave)
                 self._carga_completa_avisados.discard(clave)
-            if cargando or d["nivel"] > umbral + 3:
+            umbral = umbrales.get(clave, umbral_global)
+            if d["nivel"] > umbral + 3:
                 self._avisados.discard(clave)   # se rearma el aviso
                 continue
             if d["nivel"] <= umbral and clave not in self._avisados:
@@ -231,11 +234,11 @@ class Distribuidor(QObject):
                 self._avisados.add(clave)
                 if AJ.get("notificar_bateria_baja"):
                     self._aviso.mostrar(
-                        "Batería baja", f"{d['nombre']}: {d['nivel']}%",
+                        "Batería baja", f"{nombre}: {d['nivel']}%",
                         pantalla=self._ventana.pantalla_actual())
 
     def _aplicar_preferencias(self, lista):
-        alias = AJ.get("alias")
+        alias = AJ.get("alias") or {}
         iconos_m = AJ.get("iconos_manuales")
         umbrales = AJ.get("umbrales_dispositivos")
         umbral_global = AJ.get("umbral_bajo")
