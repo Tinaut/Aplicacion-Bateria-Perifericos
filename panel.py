@@ -279,6 +279,14 @@ class Panel(QWidget):
             "Avisos de batería baja",
             "Muestra un aviso en pantalla que se cierra solo.", sw_not))
 
+        sw_full = Interruptor(AJ.get("avisar_carga_completa"))
+        sw_full.toggled.connect(
+            lambda v: AJ.set("avisar_carga_completa", bool(v)))
+        lay.addWidget(fila_ajuste(
+            "Avisos de carga completa",
+            "Avisa cuando un dispositivo que estaba cargando llega al 100%.",
+            sw_full))
+
         sw_con = Interruptor(AJ.get("avisar_conexion"))
         sw_con.toggled.connect(lambda v: AJ.set("avisar_conexion", bool(v)))
         lay.addWidget(fila_ajuste(

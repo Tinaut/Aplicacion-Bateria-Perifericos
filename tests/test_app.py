@@ -442,6 +442,31 @@ class TestIconos(unittest.TestCase):
             compacto = indicador.ItemDispositivo(dev)
         self.assertLess(compacto.width(), normal.width())
 
+    def test_aviso_carga_completa_al_llegar_al_100(self):
+        bd, ven, tar, pan, av = MagicMock(), MagicMock(), MagicMock(), MagicMock(), MagicMock()
+        dist = principal.Distribuidor(bd, ven, tar, pan, av)
+        prefs = {
+            "umbral_bajo": 20,
+            "umbrales_dispositivos": {},
+            "no_molestar_juego": False,
+            "avisar_carga_completa": True,
+            "notificar_bateria_baja": True,
+            "sonido": False,
+        }
+        with patch.object(ajustes.AJ, "get", side_effect=lambda k: prefs.get(k)):
+            dist._avisos([{"nombre": "Cascos", "tipo": "auriculares", "nivel": 85,
+                          "nivel_texto": None, "estado": "Cargando", "conectado": True}])
+            av.mostrar.assert_not_called()
+            dist._avisos([{"nombre": "Cascos", "tipo": "auriculares", "nivel": 100,
+                          "nivel_texto": None, "estado": "Cargando", "conectado": True}])
+            av.mostrar.assert_called_once()
+            self.assertEqual(av.mostrar.call_args[0][0], "Carga completa")
+            self.assertEqual(av.mostrar.call_args[0][2], "carga_completa")
+            # No vuelve a avisar en la siguiente lectura mientras siga al 100%
+            dist._avisos([{"nombre": "Cascos", "tipo": "auriculares", "nivel": 100,
+                          "nivel_texto": None, "estado": "En uso", "conectado": True}])
+            av.mostrar.assert_called_once()
+
     def test_oculta_con_juego_d3d_y_window_from_point_nulo(self):
         info_mock = MagicMock()
         info_mock.rcMonitor = MagicMock(left=0, top=0, right=1280, bottom=960)
@@ -719,6 +744,31 @@ class TestIconos(unittest.TestCase):
         with patch.object(ajustes.AJ, "get", side_effect=lambda k: True if k == "modo_compacto" else (95 if k == "opacidad" else (20 if k == "umbral_bajo" else "#34C759"))):
             compacto = indicador.ItemDispositivo(dev)
         self.assertLess(compacto.width(), normal.width())
+
+    def test_aviso_carga_completa_al_llegar_al_100(self):
+        bd, ven, tar, pan, av = MagicMock(), MagicMock(), MagicMock(), MagicMock(), MagicMock()
+        dist = principal.Distribuidor(bd, ven, tar, pan, av)
+        prefs = {
+            "umbral_bajo": 20,
+            "umbrales_dispositivos": {},
+            "no_molestar_juego": False,
+            "avisar_carga_completa": True,
+            "notificar_bateria_baja": True,
+            "sonido": False,
+        }
+        with patch.object(ajustes.AJ, "get", side_effect=lambda k: prefs.get(k)):
+            dist._avisos([{"nombre": "Cascos", "tipo": "auriculares", "nivel": 85,
+                          "nivel_texto": None, "estado": "Cargando", "conectado": True}])
+            av.mostrar.assert_not_called()
+            dist._avisos([{"nombre": "Cascos", "tipo": "auriculares", "nivel": 100,
+                          "nivel_texto": None, "estado": "Cargando", "conectado": True}])
+            av.mostrar.assert_called_once()
+            self.assertEqual(av.mostrar.call_args[0][0], "Carga completa")
+            self.assertEqual(av.mostrar.call_args[0][2], "carga_completa")
+            # No vuelve a avisar en la siguiente lectura mientras siga al 100%
+            dist._avisos([{"nombre": "Cascos", "tipo": "auriculares", "nivel": 100,
+                          "nivel_texto": None, "estado": "En uso", "conectado": True}])
+            av.mostrar.assert_called_once()
 
 
 if __name__ == "__main__":

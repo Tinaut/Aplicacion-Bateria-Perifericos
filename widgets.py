@@ -545,8 +545,13 @@ EFECTOS = (("ninguno", "Ninguno"), ("parpadeo", "Parpadeo"))
 
 
 def reproducir(tipo):
-    """Sonido de Windows al conectar o retirar un dispositivo."""
-    alias = "DeviceConnect" if tipo == "conectado" else "DeviceDisconnect"
+    """Sonido de Windows al conectar, retirar o completar carga."""
+    if tipo == "conectado":
+        alias = "DeviceConnect"
+    elif tipo == "carga_completa":
+        alias = "Notification.Default"
+    else:
+        alias = "DeviceDisconnect"
     try:
         winsound.PlaySound(alias, winsound.SND_ALIAS | winsound.SND_ASYNC)
     except Exception:

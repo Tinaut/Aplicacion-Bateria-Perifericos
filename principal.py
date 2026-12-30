@@ -142,6 +142,8 @@ class Distribuidor(QObject):
         self._ultima = None
         self._actual = None
         self._avisados = set()
+        self._cargando_prev = set()
+        self._carga_completa_avisados = set()
         self._claves = None          # dispositivos conectados en la lectura previa
         self._ausentes = set()
         self._nombres = {}
@@ -200,7 +202,27 @@ class Distribuidor(QObject):
                 continue
             clave = clave_evento(d)
             umbral = umbrales.get(clave, umbral_global)
-            if d["estado"] == "Cargando" or d["nivel"] > umbral + 3:
+            cargando = d["estado"] == "Cargando"
+            if cargando:
+                self._cargando_prev.add(clave)
+            if (clave in self._cargando_prev
+                    and d["nivel"] >= 98
+                    and (not cargando or d["nivel"] >= 99)
+                    and clave not in self._carga_completa_avisados):
+                self._carga_completa_avisados.add(clave)
+                self._cargando_prev.discard(clave)
+                if not silenciado and AJ.get("avisar_carga_completa"):
+                    if AJ.get("sonido"):
+                        reproducir("carga_completa")
+                    self._aviso.mostrar(
+                        "Carga completa",
+                        f"{d['nombre']}: batería lista al {d['nivel']}%",
+                        "carga_completa",
+                        pantalla=self._ventana.pantalla_actual())
+            elif not cargando and d["nivel"] < 90:
+                self._cargando_prev.discard(clave)
+                self._carga_completa_avisados.discard(clave)
+            if cargando or d["nivel"] > umbral + 3:
                 self._avisados.discard(clave)   # se rearma el aviso
                 continue
             if d["nivel"] <= umbral and clave not in self._avisados:

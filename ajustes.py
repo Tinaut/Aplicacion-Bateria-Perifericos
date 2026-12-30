@@ -13,6 +13,7 @@ POR_DEFECTO = {
     "umbral_bajo": 20,
     "mostrar_indicador": True,
     "notificar_bateria_baja": True,
+    "avisar_carga_completa": True,
     "avisar_conexion": True,
     "no_molestar_juego": True,
     "tema": "oscuro",          # oscuro | claro | windows
