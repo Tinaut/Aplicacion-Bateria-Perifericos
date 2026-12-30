@@ -283,6 +283,22 @@ class TestPanelYSeguidor(unittest.TestCase):
         finally:
             panel.close()
 
+    def test_panel_abrir_sobre_indicador_usa_posicion_del_indicador(self):
+        lector = MagicMock()
+        panel = principal.Panel(lector)
+        sobre = MagicMock()
+        sobre.isVisible.return_value = True
+        sobre.x.return_value = 400
+        sobre.y.return_value = 1030
+        sobre.width.return_value = 120
+        sobre.pantalla_actual.return_value = QApplication.primaryScreen()
+        try:
+            panel.abrir(sobre=sobre)
+            esperado_x = 400 + 60 - principal.ANCHO_PANEL // 2
+            self.assertEqual(panel._x, esperado_x)
+        finally:
+            panel.close()
+
     def test_panel_usa_callback_al_salir(self):
         lector = MagicMock()
         salir_mock = MagicMock()
@@ -542,6 +558,22 @@ class TestPanelYSeguidor(unittest.TestCase):
             # Al reabrir siempre vuelve a la pestaña 0 (Dispositivos)
             self.assertEqual(panel._grupo.checkedId(), 0)
             self.assertTrue(panel.isVisible())
+        finally:
+            panel.close()
+
+    def test_panel_abrir_sobre_indicador_usa_posicion_del_indicador(self):
+        lector = MagicMock()
+        panel = principal.Panel(lector)
+        sobre = MagicMock()
+        sobre.isVisible.return_value = True
+        sobre.x.return_value = 400
+        sobre.y.return_value = 1030
+        sobre.width.return_value = 120
+        sobre.pantalla_actual.return_value = QApplication.primaryScreen()
+        try:
+            panel.abrir(sobre=sobre)
+            esperado_x = 400 + 60 - principal.ANCHO_PANEL // 2
+            self.assertEqual(panel._x, esperado_x)
         finally:
             panel.close()
 

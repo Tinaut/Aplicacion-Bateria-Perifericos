@@ -1575,15 +1575,26 @@ class Panel(QWidget):
         if self.isVisible() and self._x is not None:
             self._colocar()
 
-    def abrir(self):
+    def abrir(self, sobre=None):
         # Evita que el mismo clic que acaba de cerrar el panel lo reabra.
         if time.monotonic() - self._cerrado < 0.15:
             return
-        pos = QCursor.pos()
-        self._pantalla_abierta = QApplication.screenAt(pos) or QApplication.primaryScreen()
-        g = self._pantalla_abierta.availableGeometry()
-        self._y_arriba = pos.y() < g.top() + 120
-        self._x = pos.x() - ANCHO_PANEL // 2
+        if sobre is not None and sobre.isVisible():
+            self._pantalla_abierta = (
+                sobre.pantalla_actual()
+                if hasattr(sobre, "pantalla_actual")
+                else QApplication.primaryScreen()
+            )
+            g = self._pantalla_abierta.availableGeometry()
+            centro_x = sobre.x() + sobre.width() // 2
+            self._y_arriba = sobre.y() < g.center().y()
+            self._x = centro_x - ANCHO_PANEL // 2
+        else:
+            pos = QCursor.pos()
+            self._pantalla_abierta = QApplication.screenAt(pos) or QApplication.primaryScreen()
+            g = self._pantalla_abierta.availableGeometry()
+            self._y_arriba = pos.y() < g.top() + 120
+            self._x = pos.x() - ANCHO_PANEL // 2
         if self._grupo is not None and self._grupo.button(0) is not None:
             self._grupo.button(0).setChecked(True)
             self._cambiar_pestana(0)
@@ -1884,7 +1895,8 @@ def main():
 
     bandeja = BandejaClicable(lector, al_salir=cerrar_app)
     panel = Panel(lector, al_salir=cerrar_app)
-    atajo = AtajoGlobal(lambda: panel.hide() if panel.isVisible() else panel.abrir())
+    atajo = AtajoGlobal(
+        lambda: panel.hide() if panel.isVisible() else panel.abrir(sobre=ventana))
     app.installNativeEventFilter(atajo)
     app.aboutToQuit.connect(atajo.quitar)
     ventana = IndicadorClicable(lector, esta_abierto=panel.isVisible,
