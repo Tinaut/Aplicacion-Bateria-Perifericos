@@ -1,6 +1,7 @@
 import ctypes
 from ctypes import wintypes
 import hashlib
+import math
 import os
 import shutil
 import sys
@@ -160,6 +161,16 @@ class IconoBateria(QWidget):
         self._color = color
         self._carga = carga
         self._borde = VERDE_CARGA if carga else tema().bateria
+        self._fase = 0.0
+        if carga:
+            self._tim = QTimer(self)
+            self._tim.setInterval(80)
+            self._tim.timeout.connect(self._latir)
+            self._tim.start()
+
+    def _latir(self):
+        self._fase = (self._fase + 0.25) % (2 * math.pi)
+        self.update()
 
     def paintEvent(self, _):
         p = QPainter(self)
@@ -174,7 +185,10 @@ class IconoBateria(QWidget):
         if self._carga and relleno is None:
             relleno = 1.0
         if relleno is not None:
-            p.setBrush(QColor(self._color))
+            col = QColor(self._color)
+            if self._carga:
+                col.setAlphaF(0.68 + 0.32 * (0.5 + 0.5 * math.sin(self._fase)))
+            p.setBrush(col)
             p.drawRoundedRect(QRectF(3, 3, max(2.0, 20 * relleno), 8),
                               1.5, 1.5)
         if self._carga:
@@ -738,6 +752,7 @@ class Tarjeta(QWidget):
             textos = QVBoxLayout()
             textos.setSpacing(1)
             nombre = QLabel(d["nombre"])
+            nombre.setToolTip(d["nombre"])
             nombre.setStyleSheet(css_titulo(t))
             sub = QLabel(subtitulo_html(d))
             sub.setTextFormat(Qt.RichText)
@@ -1287,6 +1302,7 @@ class Panel(QWidget):
         centro = QVBoxLayout()
         centro.setSpacing(2)
         nombre = QLabel(d["nombre"])
+        nombre.setToolTip(d["nombre"])
         nombre.setStyleSheet(css_titulo(t))
         nombre.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         sub = QLabel(subtitulo_html(d, con_valor=False))
@@ -1302,8 +1318,12 @@ class Panel(QWidget):
             f"color: {color}; font-size: 15px; font-weight: bold;"
             "background: transparent;")
         caja.addWidget(valor)
-        caja.addWidget(OjoVisible(clave_evento(d)))
-        caja.addWidget(self._boton_opciones(d, conectado=True))
+        acciones = QHBoxLayout()
+        acciones.setContentsMargins(0, 0, 0, 0)
+        acciones.setSpacing(2)
+        acciones.addWidget(OjoVisible(clave_evento(d)))
+        acciones.addWidget(self._boton_opciones(d, conectado=True))
+        caja.addLayout(acciones)
         return marco
 
     def _boton_opciones(self, d, conectado=True):
@@ -1406,6 +1426,7 @@ class Panel(QWidget):
         centro = QVBoxLayout()
         centro.setSpacing(2)
         nombre = QLabel(d["nombre"])
+        nombre.setToolTip(d["nombre"])
         nombre.setStyleSheet(
             f"color: {t.nombre_desc}; font-size: 14px; font-weight: bold;"
             "background: transparent;")
@@ -1426,8 +1447,12 @@ class Panel(QWidget):
             f"color: {t.apagado}; font-size: 15px; font-weight: bold;"
             "background: transparent;")
         caja.addWidget(valor)
-        caja.addWidget(OjoVisible(clave_evento(d)))
-        caja.addWidget(self._boton_opciones(d, conectado=False))
+        acciones = QHBoxLayout()
+        acciones.setContentsMargins(0, 0, 0, 0)
+        acciones.setSpacing(2)
+        acciones.addWidget(OjoVisible(clave_evento(d)))
+        acciones.addWidget(self._boton_opciones(d, conectado=False))
+        caja.addLayout(acciones)
         return marco
 
     # ----- contenido -----
@@ -1487,10 +1512,26 @@ class Panel(QWidget):
             vaciar(self._lista)
             n = len(conectados)
             if n == 0:
-                ninguno = QLabel("Ninguno")
-                ninguno.setStyleSheet(
-                    f"color: {t.apagado}; font-size: 12px; background: transparent;")
-                self._lista.addWidget(ninguno)
+                vacio = QFrame()
+                vacio.setObjectName("fila")
+                vacio.setStyleSheet(
+                    f"#fila {{ background: {t.fila}; border-radius: 8px; }}")
+                lay_v = QVBoxLayout(vacio)
+                lay_v.setContentsMargins(16, 18, 16, 18)
+                lay_v.setSpacing(6)
+                lay_v.setAlignment(Qt.AlignCenter)
+                lay_v.addWidget(CuadroIcono("generico", False, 40),
+                                0, Qt.AlignCenter)
+                tit_v = QLabel("Sin dispositivos conectados")
+                tit_v.setStyleSheet(css_titulo(t, 13))
+                tit_v.setAlignment(Qt.AlignCenter)
+                sub_v = QLabel("Conecta un dispositivo Bluetooth, mando o auriculares.")
+                sub_v.setWordWrap(True)
+                sub_v.setStyleSheet(css_suave(t, 12))
+                sub_v.setAlignment(Qt.AlignCenter)
+                lay_v.addWidget(tit_v)
+                lay_v.addWidget(sub_v)
+                self._lista.addWidget(vacio)
             self._actualizar_subtitulo()
             for d in conectados:
                 self._lista.addWidget(self._fila(d))
