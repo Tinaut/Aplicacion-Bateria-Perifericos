@@ -31,6 +31,7 @@ POR_DEFECTO = {
     "mostrar_bateria_sistema": False,  # True = batería interna del portátil
     "atajo_activo": True,      # Ctrl + Alt + B global
     "ocultos": [],             # dispositivos que no salen en el indicador
+    "ignorados": [],           # dispositivos ocultados de Desconectados
     "alias": {},               # clave -> nombre personalizado
     "iconos_manuales": {},     # clave -> tipo de icono manual
     "orden": [],               # lista de claves en orden preferido

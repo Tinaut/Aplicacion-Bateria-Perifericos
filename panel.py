@@ -6,15 +6,17 @@ import time
 import shiboken6
 from PySide6.QtCore import QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QCursor, QPainter, QPen
-from PySide6.QtWidgets import (QApplication, QButtonGroup, QFrame, QHBoxLayout,
-                               QInputDialog, QLabel, QMenu, QMessageBox,
-                               QPushButton, QScrollArea, QSizePolicy,
-                               QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QApplication, QButtonGroup, QDialog, QFrame,
+                               QHBoxLayout, QInputDialog, QLabel, QMenu,
+                               QMessageBox, QPlainTextEdit, QPushButton,
+                               QScrollArea, QSizePolicy, QVBoxLayout, QWidget)
 
 from ajustes import AJ, inicio_activado, poner_inicio
-from bateria_core import buscar_headsetcontrol
+from bateria_core import buscar_headsetcontrol, obtener_dispositivos
 from iconos import ICONOS_DISPONIBLES, tipo_icono
-from indicador import ALERTA, VERDE_CARGA, en_pantalla_completa, texto_y_color
+from indicador import (ALERTA, VERDE_CARGA, _barras_de_tareas,
+                       _estado_notificacion_windows, en_pantalla_completa,
+                       texto_y_color)
 from temas import (ESTILOS, TEMAS, actualizar_region_win11,
                    aplicar_estilo_dialogo, aplicar_estilo_menu, pintar_fondo,
                    tema)
@@ -236,8 +238,9 @@ class Panel(QWidget):
             " border: none; padding: 0; font-size: 11px; font-weight: 600; }"
             f"QPushButton:hover {{ color: {t.texto}; }}")
         self._btn_mostrar_ocultos.clicked.connect(
-            lambda _=False: AJ.set("ocultos", []))
-        self._btn_mostrar_ocultos.setVisible(bool(AJ.get("ocultos")))
+            lambda _=False: AJ.actualizar_lote({"ocultos": [], "ignorados": []}))
+        self._btn_mostrar_ocultos.setVisible(
+            bool((AJ.get("ocultos") or []) or (AJ.get("ignorados") or [])))
         cab_con.addWidget(self._btn_mostrar_ocultos)
         lay.addLayout(cab_con)
 
@@ -356,6 +359,19 @@ class Panel(QWidget):
             sw_atajo))
 
         lay.addWidget(self._crear_fila_headset(t))
+
+        b_diag = QPushButton("Ver")
+        b_diag.setCursor(Qt.PointingHandCursor)
+        b_diag.setStyleSheet(
+            f"QPushButton {{ color: {t.texto}; background: {t.tabs};"
+            f" border: 1.5px solid {t.tabs_borde}; border-radius: 8px;"
+            " padding: 7px 12px; font-size: 13px; }"
+            f"QPushButton:hover {{ background: {t.hover}; border-color: {t.acento}; }}")
+        b_diag.clicked.connect(lambda _=False: self._mostrar_diagnostico())
+        lay.addWidget(fila_ajuste(
+            "Diagnóstico del sistema",
+            "Muestra dispositivos detectados, HeadsetControl y barras de tareas.",
+            b_diag))
 
         b_rest = QPushButton("Restaurar")
         b_rest.setCursor(Qt.PointingHandCursor)
@@ -634,6 +650,10 @@ class Panel(QWidget):
                 menu.addSeparator()
                 menu.addAction("Subir en el orden", lambda: self._mover_orden(clave, -1))
                 menu.addAction("Bajar en el orden", lambda: self._mover_orden(clave, 1))
+            else:
+                menu.addSeparator()
+                menu.addAction("No mostrar en desconectados",
+                               lambda: self._ignorar_desc(clave))
             menu.addSeparator()
             menu.addAction("Umbral de batería baja…",
                            lambda: self._cambiar_umbral_disp(d, clave))
@@ -642,6 +662,51 @@ class Panel(QWidget):
         b = boton_icono("⋮", abrir_menu)
         b.setToolTip("Opciones del dispositivo")
         return b
+
+    def _ignorar_desc(self, clave):
+        ignorados = list(AJ.get("ignorados") or [])
+        if clave not in ignorados:
+            ignorados.append(clave)
+            AJ.set("ignorados", ignorados)
+
+    def _mostrar_diagnostico(self):
+        t = tema()
+        hc = buscar_headsetcontrol() or "No instalado"
+        devs = obtener_dispositivos(incluir_sistema=AJ.get("mostrar_bateria_sistema"))
+        lineas = [
+            f"HeadsetControl: {hc}",
+            f"QUNS Windows: {_estado_notificacion_windows()}",
+            f"Barras de tareas: {len(_barras_de_tareas())}",
+            "",
+            f"Dispositivos ({len(devs)}):",
+        ]
+        for d in devs:
+            lineas.append(
+                f"- {d['nombre']} [{d['tipo']}] | {d['estado']} | "
+                f"nivel={d.get('nivel')} | conectado={d.get('conectado', True)}")
+        texto = "\n".join(lineas)
+        dlg = QDialog(self)
+        dlg.setWindowTitle("Diagnóstico del sistema")
+        dlg.resize(420, 300)
+        lay = QVBoxLayout(dlg)
+        lay.setSpacing(10)
+        caja = QPlainTextEdit(texto)
+        caja.setReadOnly(True)
+        caja.setStyleSheet(
+            f"background: {t.fila}; color: {t.texto}; border: 1px solid {t.tabs_borde};"
+            "border-radius: 6px; padding: 6px; font-family: Consolas, monospace; font-size: 12px;")
+        lay.addWidget(caja, 1)
+        btns = QHBoxLayout()
+        b_copiar = QPushButton("Copiar")
+        b_copiar.clicked.connect(lambda _=False: QApplication.clipboard().setText(texto))
+        b_cerrar = QPushButton("Cerrar")
+        b_cerrar.clicked.connect(dlg.accept)
+        btns.addStretch(1)
+        btns.addWidget(b_copiar)
+        btns.addWidget(b_cerrar)
+        lay.addLayout(btns)
+        aplicar_estilo_dialogo(dlg)
+        dlg.exec()
 
     def _renombrar_disp(self, d, clave):
         actual = d["nombre"]
@@ -804,10 +869,10 @@ class Panel(QWidget):
             else:
                 self._lbl_con.setText("CONECTADOS")
         if hasattr(self, "_btn_mostrar_ocultos") and shiboken6.isValid(self._btn_mostrar_ocultos):
-            ocultos = AJ.get("ocultos")
-            self._btn_mostrar_ocultos.setVisible(bool(ocultos))
-            if ocultos:
-                self._btn_mostrar_ocultos.setText(f"Mostrar ocultos ({len(ocultos)})")
+            total_oc = len(AJ.get("ocultos") or []) + len(AJ.get("ignorados") or [])
+            self._btn_mostrar_ocultos.setVisible(bool(total_oc))
+            if total_oc:
+                self._btn_mostrar_ocultos.setText(f"Mostrar ocultos ({total_oc})")
         if not (shiboken6.isValid(self._lista)
                 and shiboken6.isValid(self._lista_desc)
                 and shiboken6.isValid(self._sub)):

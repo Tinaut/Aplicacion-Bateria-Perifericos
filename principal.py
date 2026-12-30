@@ -372,8 +372,11 @@ class Distribuidor(QObject):
     def _pintar(self, lista):
         lista = self._aplicar_preferencias(lista)
         conectados = [d for d in lista if d.get("conectado", True)]
-        desconectados = [d for d in lista if not d.get("conectado", True)]
-        ocultos = set(AJ.get("ocultos"))
+        ignorados = set(AJ.get("ignorados") or [])
+        desconectados = [d for d in lista
+                         if not d.get("conectado", True)
+                         and clave_evento(d) not in ignorados]
+        ocultos = set(AJ.get("ocultos") or [])
         visibles = [d for d in conectados if clave_evento(d) not in ocultos]
         self._bandeja.actualizar(conectados)
         self._ventana.mostrar(visibles)
@@ -461,7 +464,7 @@ def main():
             lector.actualizar_ya()
         elif clave == "atajo_activo":
             atajo.set_activo(AJ.get("atajo_activo"))
-        elif clave in ("umbral_bajo", "ocultos", "bandeja_resumen",
+        elif clave in ("umbral_bajo", "ocultos", "ignorados", "bandeja_resumen",
                        "alias", "iconos_manuales", "orden",
                        "umbrales_dispositivos", "modo_compacto"):
             distribuidor.releer()
