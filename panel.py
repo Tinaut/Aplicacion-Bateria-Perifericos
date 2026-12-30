@@ -238,9 +238,8 @@ class Panel(QWidget):
             " border: none; padding: 0; font-size: 11px; font-weight: 600; }"
             f"QPushButton:hover {{ color: {t.texto}; }}")
         self._btn_mostrar_ocultos.clicked.connect(
-            lambda _=False: AJ.actualizar_lote({"ocultos": [], "ignorados": []}))
-        self._btn_mostrar_ocultos.setVisible(
-            bool((AJ.get("ocultos") or []) or (AJ.get("ignorados") or [])))
+            lambda _=False: AJ.set("ocultos", []))
+        self._btn_mostrar_ocultos.setVisible(bool(AJ.get("ocultos")))
         cab_con.addWidget(self._btn_mostrar_ocultos)
         lay.addLayout(cab_con)
 
@@ -248,6 +247,8 @@ class Panel(QWidget):
         self._lista.setSpacing(8)
         lay.addLayout(self._lista)
 
+        fila_desc = QHBoxLayout()
+        fila_desc.setContentsMargins(0, 0, 0, 0)
         self._cab_desc = QPushButton()
         self._cab_desc.setCursor(Qt.PointingHandCursor)
         self._cab_desc.setStyleSheet(
@@ -255,7 +256,19 @@ class Panel(QWidget):
             " border: none; padding: 2px 0; text-align: left; font-size: 13px; }"
             f"QPushButton:hover {{ color: {t.texto}; }}")
         self._cab_desc.clicked.connect(lambda _=False: self._alternar_desc())
-        lay.addWidget(self._cab_desc, 0, Qt.AlignLeft)
+        fila_desc.addWidget(self._cab_desc, 1, Qt.AlignLeft)
+
+        self._btn_mostrar_ignorados = QPushButton("Mostrar ignorados")
+        self._btn_mostrar_ignorados.setCursor(Qt.PointingHandCursor)
+        self._btn_mostrar_ignorados.setStyleSheet(
+            f"QPushButton {{ color: {t.acento}; background: transparent;"
+            " border: none; padding: 0; font-size: 11px; font-weight: 600; }"
+            f"QPushButton:hover {{ color: {t.texto}; }}")
+        self._btn_mostrar_ignorados.clicked.connect(
+            lambda _=False: AJ.set("ignorados", []))
+        self._btn_mostrar_ignorados.setVisible(bool(AJ.get("ignorados")))
+        fila_desc.addWidget(self._btn_mostrar_ignorados)
+        lay.addLayout(fila_desc)
 
         self._lista_desc = QVBoxLayout()
         self._lista_desc.setSpacing(8)
@@ -672,7 +685,9 @@ class Panel(QWidget):
     def _mostrar_diagnostico(self):
         t = tema()
         hc = buscar_headsetcontrol() or "No instalado"
-        devs = obtener_dispositivos(incluir_sistema=AJ.get("mostrar_bateria_sistema"))
+        devs = (list(self._ultimo[0]) + list(self._ultimo[1])
+                if self._ultimo is not None
+                else obtener_dispositivos(incluir_sistema=AJ.get("mostrar_bateria_sistema")))
         lineas = [
             f"HeadsetControl: {hc}",
             f"QUNS Windows: {_estado_notificacion_windows()}",
@@ -707,6 +722,7 @@ class Panel(QWidget):
         lay.addLayout(btns)
         aplicar_estilo_dialogo(dlg)
         dlg.exec()
+        QTimer.singleShot(0, self.abrir)
 
     def _renombrar_disp(self, d, clave):
         actual = d["nombre"]
@@ -869,10 +885,15 @@ class Panel(QWidget):
             else:
                 self._lbl_con.setText("CONECTADOS")
         if hasattr(self, "_btn_mostrar_ocultos") and shiboken6.isValid(self._btn_mostrar_ocultos):
-            total_oc = len(AJ.get("ocultos") or []) + len(AJ.get("ignorados") or [])
-            self._btn_mostrar_ocultos.setVisible(bool(total_oc))
-            if total_oc:
-                self._btn_mostrar_ocultos.setText(f"Mostrar ocultos ({total_oc})")
+            ocultos = AJ.get("ocultos") or []
+            self._btn_mostrar_ocultos.setVisible(bool(ocultos))
+            if ocultos:
+                self._btn_mostrar_ocultos.setText(f"Mostrar ocultos ({len(ocultos)})")
+        if hasattr(self, "_btn_mostrar_ignorados") and shiboken6.isValid(self._btn_mostrar_ignorados):
+            ignorados = AJ.get("ignorados") or []
+            self._btn_mostrar_ignorados.setVisible(bool(ignorados))
+            if ignorados:
+                self._btn_mostrar_ignorados.setText(f"Mostrar ignorados ({len(ignorados)})")
         if not (shiboken6.isValid(self._lista)
                 and shiboken6.isValid(self._lista_desc)
                 and shiboken6.isValid(self._sub)):

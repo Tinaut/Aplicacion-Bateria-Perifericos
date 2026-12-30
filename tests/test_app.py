@@ -135,6 +135,26 @@ class TestDistribuidor(unittest.TestCase):
         self.assertEqual(principal.clave_evento(d),
                          "auriculares|Corsair Headset Device")
 
+    def test_ignorados_filtra_solo_desconectados(self):
+        bd, ven, tar, pan, av = MagicMock(), MagicMock(), MagicMock(), MagicMock(), MagicMock()
+        dist = principal.Distribuidor(bd, ven, tar, pan, av)
+        lista = [
+            {"nombre": "Cascos", "tipo": "auriculares", "nivel": 80,
+             "nivel_texto": None, "estado": "En uso", "conectado": True},
+            {"nombre": "TV Salon", "tipo": "bluetooth", "nivel": None,
+             "nivel_texto": None, "estado": "Desconectado", "conectado": False},
+        ]
+        prefs = {
+            "alias": {}, "iconos_manuales": {}, "umbrales_dispositivos": {},
+            "umbral_bajo": 20, "historial": {}, "orden": [],
+            "ocultos": [], "ignorados": ["bluetooth|TV Salon"],
+        }
+        with patch.object(ajustes.AJ, "get", side_effect=lambda k: prefs.get(k)):
+            dist._pintar(lista)
+        conectados, desconectados = pan.actualizar.call_args[0]
+        self.assertEqual([d["nombre"] for d in conectados], ["Cascos"])
+        self.assertEqual(desconectados, [])
+
 
 class TestBandejaYAjustes(unittest.TestCase):
     def test_bandeja_resumen_crea_un_solo_icono(self):

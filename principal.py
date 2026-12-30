@@ -143,7 +143,7 @@ def _registrar_historial(lista):
         clave = clave_evento(d)
         reg = dict(hist.get(clave, {}))
         mod = False
-        if ahora - reg.get("ultima_vez", 0) >= 60:
+        if ahora - reg.get("ultima_vez", 0) >= 900:
             reg["ultima_vez"] = ahora
             mod = True
         if d.get("nivel") is not None:
