@@ -722,7 +722,7 @@ class Panel(QWidget):
         lay.addLayout(btns)
         aplicar_estilo_dialogo(dlg)
         dlg.exec()
-        QTimer.singleShot(0, self.abrir)
+        QTimer.singleShot(0, lambda: self.abrir(pestana=1))
 
     def _renombrar_disp(self, d, clave):
         actual = d["nombre"]
@@ -976,7 +976,7 @@ class Panel(QWidget):
         if self.isVisible() and self._x is not None:
             self._colocar()
 
-    def abrir(self, sobre=None):
+    def abrir(self, sobre=None, pestana=0):
         # Evita que el mismo clic que acaba de cerrar el panel lo reabra.
         if time.monotonic() - self._cerrado < 0.15:
             return
@@ -996,9 +996,9 @@ class Panel(QWidget):
             g = self._pantalla_abierta.availableGeometry()
             self._y_arriba = pos.y() < g.top() + 120
             self._x = pos.x() - ANCHO_PANEL // 2
-        if self._grupo is not None and self._grupo.button(0) is not None:
-            self._grupo.button(0).setChecked(True)
-            self._cambiar_pestana(0)
+        if self._grupo is not None and self._grupo.button(pestana) is not None:
+            self._grupo.button(pestana).setChecked(True)
+            self._cambiar_pestana(pestana)
         self._actualizar_hc()
         self._ajustar()
         self._colocar()

@@ -387,6 +387,24 @@ class TestPanelYSeguidor(unittest.TestCase):
         self.assertEqual(bandeja.linea(d), "Cascos: Cargando")
         self.assertNotIn("100%", principal.subtitulo_html(d))
 
+    def test_tarjeta_y_diagnostico_sin_bloqueo(self):
+        dev = {"nombre": "Cascos", "tipo": "auriculares", "nivel": 75,
+               "nivel_texto": None, "estado": "En uso", "conectado": True}
+        tar = principal.Tarjeta()
+        panel = principal.Panel(MagicMock())
+        try:
+            tar.actualizar([dev])
+            self.assertTrue(tar._hay)
+            self.assertEqual(tar._lista.count(), 1)
+            panel.actualizar([dev], [])
+            with patch("panel.obtener_dispositivos") as mock_obt, \
+                 patch("panel.QDialog.exec", return_value=0):
+                panel._mostrar_diagnostico()
+            mock_obt.assert_not_called()
+        finally:
+            tar.close()
+            panel.close()
+
 
 class TestIntegracionWindows(unittest.TestCase):
     def test_lectura_real_y_barras_windows(self):
