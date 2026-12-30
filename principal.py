@@ -739,8 +739,13 @@ class Panel(QWidget):
         self._hc_ruta = None
         self._descarga = None
         self._sondeos = 0
+        self._ultima_lectura = None
+        self._refrescando = False
         self._tim_hc = QTimer(self)
         self._tim_hc.timeout.connect(self._sondear_hc)
+        self._tim_rel = QTimer(self)
+        self._tim_rel.setInterval(1000)
+        self._tim_rel.timeout.connect(self._actualizar_subtitulo)
         self._construir(0)
 
     # ----- construcción (se repite al cambiar el tema) -----
@@ -763,7 +768,8 @@ class Panel(QWidget):
         textos.addWidget(titulo)
         textos.addWidget(self._sub)
         cab.addLayout(textos, 1)
-        cab.addWidget(boton_icono("⟳", self._lector.actualizar_ya))
+        self._btn_refrescar = boton_icono("⟳", self._refrescar_manual)
+        cab.addWidget(self._btn_refrescar)
         cab.addWidget(boton_icono("✕", self.hide))
         raiz.addLayout(cab)
 
@@ -1310,9 +1316,42 @@ class Panel(QWidget):
         self._ajustar()
         self._colocar()
 
+    def _refrescar_manual(self):
+        self._refrescando = True
+        if shiboken6.isValid(self._btn_refrescar):
+            self._btn_refrescar.setEnabled(False)
+        self._actualizar_subtitulo()
+        self._lector.actualizar_ya()
+
+    def _actualizar_subtitulo(self):
+        if not shiboken6.isValid(self._sub):
+            return
+        if self._refrescando:
+            self._sub.setText("Actualizando…")
+            return
+        if self._ultimo is None:
+            self._sub.setText("Leyendo…")
+            return
+        n = len(self._ultimo[0])
+        base = ("Ningún dispositivo conectado" if n == 0
+                else f"{n} dispositivo{'' if n == 1 else 's'} conectado{'' if n == 1 else 's'}")
+        if self._ultima_lectura is not None:
+            segs = max(0, int(time.monotonic() - self._ultima_lectura))
+            if segs < 2:
+                base += " · recién actualizado"
+            elif segs < 60:
+                base += f" · hace {segs} s"
+            else:
+                base += f" · hace {segs // 60} min"
+        self._sub.setText(base)
+
     def actualizar(self, conectados, desconectados):
         t = tema()
         self._ultimo = (conectados, desconectados)
+        self._ultima_lectura = time.monotonic()
+        self._refrescando = False
+        if shiboken6.isValid(self._btn_refrescar):
+            self._btn_refrescar.setEnabled(True)
         if not (shiboken6.isValid(self._lista)
                 and shiboken6.isValid(self._lista_desc)
                 and shiboken6.isValid(self._sub)):
@@ -1320,14 +1359,11 @@ class Panel(QWidget):
         vaciar(self._lista)
         n = len(conectados)
         if n == 0:
-            self._sub.setText("Ningún dispositivo conectado")
             ninguno = QLabel("Ninguno")
             ninguno.setStyleSheet(
                 f"color: {t.apagado}; font-size: 12px; background: transparent;")
             self._lista.addWidget(ninguno)
-        else:
-            s = "" if n == 1 else "s"
-            self._sub.setText(f"{n} dispositivo{s} conectado{s}")
+        self._actualizar_subtitulo()
         for d in conectados:
             self._lista.addWidget(self._fila(d))
 
@@ -1379,11 +1415,14 @@ class Panel(QWidget):
         self._colocar()
         self.show()
         self.activateWindow()
+        self._actualizar_subtitulo()
+        self._tim_rel.start()
         QTimer.singleShot(0, self._reponer)
         QTimer.singleShot(80, self._reponer)
 
     def hideEvent(self, e):
         self._cerrado = time.monotonic()
+        self._tim_rel.stop()
         super().hideEvent(e)
 
     def paintEvent(self, _):
