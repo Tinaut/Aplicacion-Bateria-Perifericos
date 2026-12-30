@@ -425,6 +425,46 @@ class Segmentado(QWidget):
             lay.addWidget(b, 1)
 
 
+PERFILES_DISENO = [
+    ("Oscuro", {"tema": "oscuro", "estilo": "marco", "acento": "#0078D4",
+                "modo_compacto": False, "opacidad": 95, "desenfoque_win11": False}),
+    ("Cristal", {"tema": "windows", "estilo": "sin_bordes", "acento": "#0078D4",
+                 "modo_compacto": False, "opacidad": 80, "desenfoque_win11": True}),
+    ("Compacto", {"tema": "oscuro", "estilo": "capsula", "acento": "#8E5CF7",
+                  "modo_compacto": True, "opacidad": 92, "desenfoque_win11": False}),
+    ("Claro", {"tema": "claro", "estilo": "marco", "acento": "#0078D4",
+               "modo_compacto": False, "opacidad": 96, "desenfoque_win11": False}),
+]
+
+
+def selector_perfiles():
+    t = tema()
+    cont = QWidget()
+    lay = QHBoxLayout(cont)
+    lay.setContentsMargins(0, 0, 0, 0)
+    lay.setSpacing(6)
+
+    def aplicar(vals):
+        for k, v in vals.items():
+            AJ.set(k, v)
+        AJ.flush()
+
+    for nombre, vals in PERFILES_DISENO:
+        activo = all(AJ.get(k) == v for k, v in vals.items())
+        b = QPushButton(nombre)
+        b.setCursor(Qt.PointingHandCursor)
+        borde = t.acento if activo else t.tabs_borde
+        fondo = t.hover if activo else t.tabs
+        b.setStyleSheet(
+            f"QPushButton {{ color: {t.texto}; background: {fondo};"
+            f" border: 1.5px solid {borde}; border-radius: 8px;"
+            " padding: 6px 4px; font-size: 12px; font-weight: 600; }"
+            f"QPushButton:hover {{ background: {t.hover}; border-color: {t.acento}; }}")
+        b.clicked.connect(lambda _=False, v=vals: aplicar(v))
+        lay.addWidget(b, 1)
+    return cont
+
+
 def selector_acento():
     t = tema()
     cont = QWidget()

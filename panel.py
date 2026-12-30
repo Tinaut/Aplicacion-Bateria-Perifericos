@@ -23,7 +23,8 @@ from widgets import (ANCHO_PANEL, MARGEN_SCROLL, CuadroIcono, DescargaHC,
                      boton_icono, clave_evento, control_efecto,
                      control_opacidad, control_umbral, css_scroll, css_suave,
                      css_titulo, cuadro_icono, fila_ajuste, fraccion,
-                     selector_acento, selector_niveles, subtitulo_html, vaciar)
+                     selector_acento, selector_niveles, selector_perfiles,
+                     subtitulo_html, vaciar)
 
 
 class Panel(QWidget):
@@ -354,6 +355,10 @@ class Panel(QWidget):
             "background: transparent;")
         lay.addWidget(etiqueta)
 
+        lay.addWidget(bloque_ajuste(
+            "Perfiles rápidos",
+            "Aplica una combinación de tema, estilo y opacidad en un clic.",
+            selector_perfiles()))
         lay.addWidget(bloque_ajuste(
             "Tema", "Claro, oscuro o el mismo que Windows.",
             Segmentado(TEMAS, AJ.get("tema"),
