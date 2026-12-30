@@ -256,6 +256,16 @@ class TestPanelYSeguidor(unittest.TestCase):
         finally:
             panel.close()
 
+    def test_panel_usa_callback_al_salir(self):
+        lector = MagicMock()
+        salir_mock = MagicMock()
+        panel = principal.Panel(lector, al_salir=salir_mock)
+        try:
+            panel._al_salir()
+            salir_mock.assert_called_once()
+        finally:
+            panel.close()
+
 
 class TestIntegracionWindows(unittest.TestCase):
     def test_lectura_real_y_barras_windows(self):
@@ -415,6 +425,16 @@ class TestPanelYSeguidor(unittest.TestCase):
             panel.abrir()
             # Al reabrir siempre vuelve a la pestaña 0 (Dispositivos)
             self.assertEqual(panel._grupo.checkedId(), 0)
+        finally:
+            panel.close()
+
+    def test_panel_usa_callback_al_salir(self):
+        lector = MagicMock()
+        salir_mock = MagicMock()
+        panel = principal.Panel(lector, al_salir=salir_mock)
+        try:
+            panel._al_salir()
+            salir_mock.assert_called_once()
         finally:
             panel.close()
 

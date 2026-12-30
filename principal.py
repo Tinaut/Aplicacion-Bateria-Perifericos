@@ -776,11 +776,12 @@ class Tarjeta(QWidget):
 class Panel(QWidget):
     """Panel de tamaño fijo con pestañas y scroll. Se cierra al hacer clic fuera."""
 
-    def __init__(self, lector):
+    def __init__(self, lector, al_salir=None):
         super().__init__(None, Qt.Popup | Qt.FramelessWindowHint)
         self.setAttribute(Qt.WA_TranslucentBackground)
         self.setFixedWidth(ANCHO_PANEL)
         self._lector = lector
+        self._al_salir = al_salir or QApplication.quit
         self._x = None
         self._y_arriba = False
         self._pantalla_abierta = None
@@ -883,7 +884,7 @@ class Panel(QWidget):
             f"QPushButton {{ color: {t.suave}; background: transparent;"
             " border: none; padding: 4px 0; text-align: left; }"
             f"QPushButton:hover {{ color: {t.texto}; }}")
-        salir.clicked.connect(lambda _=False: QApplication.quit())
+        salir.clicked.connect(lambda _=False: self._al_salir())
         raiz.addWidget(salir, 0, Qt.AlignLeft)
 
         self._grupo.button(pestana).setChecked(True)
@@ -1750,7 +1751,22 @@ def main():
     lector = Lector()
     bandeja = BandejaClicable(lector)
     seguidor = SeguidorInicio(activo=AJ.get("mostrar_indicador"))
-    panel = Panel(lector)
+
+    def cerrar_app():
+        lector.parar()
+        seguidor.parar()
+        ventana.cerrar_hook()
+        AJ.flush()
+        panel.hide()
+        tarjeta.hide()
+        aviso.hide()
+        ventana.hide()
+        for ti, _ in list(bandeja._iconos.values()):
+            ti.hide()
+        QApplication.quit()
+        QTimer.singleShot(250, lambda: os._exit(0))
+
+    panel = Panel(lector, al_salir=cerrar_app)
     ventana = IndicadorClicable(lector, esta_abierto=panel.isVisible)
     tarjeta = Tarjeta()
     aviso = Aviso()
