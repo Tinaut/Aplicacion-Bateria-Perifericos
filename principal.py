@@ -13,14 +13,14 @@ from PySide6.QtCore import QObject, QPointF, QRectF, Qt, QTimer, Signal, Slot
 from PySide6.QtGui import (QColor, QCursor, QFont, QPainter, QPainterPath,
                            QPen, QPolygonF)
 from PySide6.QtWidgets import (QAbstractButton, QApplication, QButtonGroup,
-                               QFrame, QHBoxLayout, QLabel, QPushButton,
-                               QScrollArea, QSizePolicy, QSlider,
-                               QSystemTrayIcon, QVBoxLayout, QWidget)
+                               QFrame, QHBoxLayout, QInputDialog, QLabel,
+                               QMenu, QPushButton, QScrollArea, QSizePolicy,
+                               QSlider, QSystemTrayIcon, QVBoxLayout, QWidget)
 
 from ajustes import AJ, inicio_activado, poner_inicio, sincronizar_inicio
 from bandeja import Bandeja, Lector
 from bateria_core import buscar_headsetcontrol
-from iconos import dibujar_icono, dibujar_logo, tipo_icono
+from iconos import ICONOS_DISPONIBLES, dibujar_icono, dibujar_logo, tipo_icono
 from indicador import (ALERTA, VERDE_CARGA, Indicador, SeguidorInicio,
                        rect_barra, texto_y_color)
 from temas import (ACENTOS, ESTILOS, PALETA_NIVELES, TEMAS, pintar_fondo,
@@ -1174,7 +1174,73 @@ class Panel(QWidget):
             "background: transparent;")
         caja.addWidget(valor)
         caja.addWidget(OjoVisible(clave_evento(d)))
+        caja.addWidget(self._boton_opciones(d, conectado=True))
         return marco
+
+    def _boton_opciones(self, d, conectado=True):
+        clave = clave_evento(d)
+        b = boton_icono("⋮", lambda: None)
+        b.setToolTip("Opciones del dispositivo")
+
+        def abrir_menu():
+            menu = QMenu(self)
+            menu.addAction("Renombrar…", lambda: self._renombrar_disp(d, clave))
+            sub_ico = menu.addMenu("Cambiar icono")
+            actual_ico = AJ.get("iconos_manuales").get(clave, "auto")
+            for k_ico, nom_ico in ICONOS_DISPONIBLES:
+                act = sub_ico.addAction(nom_ico)
+                act.setCheckable(True)
+                act.setChecked(k_ico == actual_ico)
+                act.triggered.connect(
+                    lambda _=False, k=k_ico: self._set_icono_manual(clave, k))
+            if conectado:
+                menu.addSeparator()
+                menu.addAction("Subir en el orden", lambda: self._mover_orden(clave, -1))
+                menu.addAction("Bajar en el orden", lambda: self._mover_orden(clave, 1))
+            menu.exec(QCursor.pos())
+
+        b.clicked.disconnect()
+        b.clicked.connect(lambda _=False: abrir_menu())
+        return b
+
+    def _renombrar_disp(self, d, clave):
+        actual = d["nombre"]
+        nuevo, ok = QInputDialog.getText(
+            self, "Renombrar dispositivo",
+            "Nombre personalizado (vacío para restaurar):", text=actual)
+        if not ok:
+            return
+        alias = dict(AJ.get("alias"))
+        nuevo = nuevo.strip()
+        if nuevo and nuevo != d.get("nombre_original", actual):
+            alias[clave] = nuevo
+        else:
+            alias.pop(clave, None)
+        AJ.set("alias", alias)
+
+    def _set_icono_manual(self, clave, tipo_ico):
+        iconos_m = dict(AJ.get("iconos_manuales"))
+        if tipo_ico == "auto":
+            iconos_m.pop(clave, None)
+        else:
+            iconos_m[clave] = tipo_ico
+        AJ.set("iconos_manuales", iconos_m)
+
+    def _mover_orden(self, clave, delta):
+        if self._ultimo is None:
+            return
+        claves = [clave_evento(x) for x in self._ultimo[0]]
+        orden = [c for c in AJ.get("orden") if c in claves]
+        for c in claves:
+            if c not in orden:
+                orden.append(c)
+        if clave not in orden:
+            return
+        i = orden.index(clave)
+        j = max(0, min(len(orden) - 1, i + delta))
+        if i != j:
+            orden[i], orden[j] = orden[j], orden[i]
+            AJ.set("orden", orden)
 
     def _fila_desconectada(self, d):
         t = tema()
@@ -1204,6 +1270,7 @@ class Panel(QWidget):
             "background: transparent;")
         caja.addWidget(valor)
         caja.addWidget(OjoVisible(clave_evento(d)))
+        caja.addWidget(self._boton_opciones(d, conectado=False))
         return marco
 
     # ----- contenido -----
@@ -1408,7 +1475,26 @@ class Distribuidor(QObject):
                         "Batería baja", f"{d['nombre']}: {d['nivel']}%",
                         pantalla=self._ventana.pantalla_actual())
 
+    def _aplicar_preferencias(self, lista):
+        alias = AJ.get("alias")
+        iconos_m = AJ.get("iconos_manuales")
+        orden = AJ.get("orden")
+        pos_orden = {c: i for i, c in enumerate(orden)}
+        salida = []
+        for idx, d in enumerate(lista):
+            copia = dict(d)
+            clave = clave_evento(copia)
+            copia["nombre_original"] = copia["nombre"]
+            if clave in alias:
+                copia["nombre"] = alias[clave]
+            if clave in iconos_m:
+                copia["icono_manual"] = iconos_m[clave]
+            salida.append((pos_orden.get(clave, len(orden) + idx), copia))
+        salida.sort(key=lambda par: par[0])
+        return [par[1] for par in salida]
+
     def _pintar(self, lista):
+        lista = self._aplicar_preferencias(lista)
         conectados = [d for d in lista if d.get("conectado", True)]
         desconectados = [d for d in lista if not d.get("conectado", True)]
         ocultos = set(AJ.get("ocultos"))
@@ -1467,7 +1553,8 @@ def main():
             seguidor.set_activo(AJ.get("mostrar_indicador"))
             ventana._revisar_visibilidad()
             ocultar_tarjeta()
-        elif clave in ("umbral_bajo", "ocultos", "bandeja_resumen"):
+        elif clave in ("umbral_bajo", "ocultos", "bandeja_resumen",
+                       "alias", "iconos_manuales", "orden"):
             distribuidor.releer()
         elif clave == "opacidad":
             for w in (ventana, tarjeta, panel):

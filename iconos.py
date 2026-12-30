@@ -15,9 +15,22 @@ TECLADOS = ("keyboard", "teclado", "keychron", "k380", "k780", "mx keys",
             "huntsman", "blackwidow", "anne pro", "ducky", "apex")
 ALTAVOCES = ("speaker", "altavoz", "jbl", "bose", "marshall", "sonos",
              "soundbar", "boom", "flip", "charge", "ue ", "soundlink")
+ICONOS_DISPONIBLES = (
+    ("auto", "Automático"),
+    ("auriculares", "Auriculares"),
+    ("mando", "Mando"),
+    ("raton", "Ratón"),
+    ("teclado", "Teclado"),
+    ("altavoz", "Altavoz"),
+    ("movil", "Móvil"),
+    ("generico", "Bluetooth"),
+)
 
 
 def tipo_icono(d):
+    manual = d.get("icono_manual")
+    if manual and manual != "auto":
+        return manual
     nombre = d["nombre"].lower()
     if d["tipo"] == "auriculares":
         return "auriculares"

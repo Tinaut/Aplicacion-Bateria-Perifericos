@@ -256,6 +256,18 @@ class TestIconos(unittest.TestCase):
         self.assertEqual(iconos.tipo_icono({"nombre": "Keychron K2 Keyboard", "tipo": "bluetooth"}), "teclado")
         self.assertEqual(iconos.tipo_icono({"nombre": "JBL Flip 6", "tipo": "bluetooth"}), "altavoz")
         self.assertEqual(iconos.tipo_icono({"nombre": "Redmi Jorge", "tipo": "bluetooth"}), "movil")
+        self.assertEqual(iconos.tipo_icono({"nombre": "Redmi Jorge", "tipo": "bluetooth", "icono_manual": "auriculares"}), "auriculares")
+
+    def test_alias_y_orden_en_distribuidor(self):
+        bd, ven, tar, pan, av = MagicMock(), MagicMock(), MagicMock(), MagicMock(), MagicMock()
+        dist = principal.Distribuidor(bd, ven, tar, pan, av)
+        lista = [
+            {"nombre": "Raton", "tipo": "bluetooth", "id": "A", "nivel": 80, "nivel_texto": None, "estado": "Conectado", "conectado": True},
+            {"nombre": "Teclado", "tipo": "bluetooth", "id": "B", "nivel": 60, "nivel_texto": None, "estado": "Conectado", "conectado": True},
+        ]
+        with patch.object(ajustes.AJ, "get", side_effect=lambda k: {"bluetooth|B": "Mi Teclado"} if k == "alias" else (["bluetooth|B", "bluetooth|A"] if k == "orden" else ({} if k == "iconos_manuales" else ([] if k == "ocultos" else 20)))):
+            res = dist._aplicar_preferencias(lista)
+        self.assertEqual([d["nombre"] for d in res], ["Mi Teclado", "Raton"])
 
     def test_oculta_con_juego_d3d_y_window_from_point_nulo(self):
         info_mock = MagicMock()
@@ -349,6 +361,18 @@ class TestIconos(unittest.TestCase):
         self.assertEqual(iconos.tipo_icono({"nombre": "Keychron K2 Keyboard", "tipo": "bluetooth"}), "teclado")
         self.assertEqual(iconos.tipo_icono({"nombre": "JBL Flip 6", "tipo": "bluetooth"}), "altavoz")
         self.assertEqual(iconos.tipo_icono({"nombre": "Redmi Jorge", "tipo": "bluetooth"}), "movil")
+        self.assertEqual(iconos.tipo_icono({"nombre": "Redmi Jorge", "tipo": "bluetooth", "icono_manual": "auriculares"}), "auriculares")
+
+    def test_alias_y_orden_en_distribuidor(self):
+        bd, ven, tar, pan, av = MagicMock(), MagicMock(), MagicMock(), MagicMock(), MagicMock()
+        dist = principal.Distribuidor(bd, ven, tar, pan, av)
+        lista = [
+            {"nombre": "Raton", "tipo": "bluetooth", "id": "A", "nivel": 80, "nivel_texto": None, "estado": "Conectado", "conectado": True},
+            {"nombre": "Teclado", "tipo": "bluetooth", "id": "B", "nivel": 60, "nivel_texto": None, "estado": "Conectado", "conectado": True},
+        ]
+        with patch.object(ajustes.AJ, "get", side_effect=lambda k: {"bluetooth|B": "Mi Teclado"} if k == "alias" else (["bluetooth|B", "bluetooth|A"] if k == "orden" else ({} if k == "iconos_manuales" else ([] if k == "ocultos" else 20)))):
+            res = dist._aplicar_preferencias(lista)
+        self.assertEqual([d["nombre"] for d in res], ["Mi Teclado", "Raton"])
 
 
 if __name__ == "__main__":
