@@ -35,10 +35,10 @@ from temas import (ACENTOS, ESTILOS, PALETA_NIVELES, TEMAS,
                    aplicar_estilo_menu, pintar_fondo, tema)
 
 
-ANCHO_PANEL = 460
+ANCHO_PANEL = 400
 MARGEN_SCROLL = 12            # hueco fijo a la derecha para la barra de scroll
-ANCHO_TARJETA = 310
-ANCHO_AVISO = 340
+ANCHO_TARJETA = 270
+ANCHO_AVISO = 295
 SEGUNDOS_AVISO = 8
 
 
@@ -572,7 +572,7 @@ def control_efecto():
     b.setStyleSheet(
         f"QPushButton {{ color: {t.texto}; background: {t.tabs};"
         " border: 1.5px solid transparent; border-radius: 8px;"
-        " padding: 7px 12px; font-size: 13px; }"
+        " padding: 6px 9px; font-size: 12px; }"
         f"QPushButton:hover {{ background: {t.hover}; }}")
     b.clicked.connect(lambda _=False: EV.probar.emit())
     lay.addWidget(b)
@@ -736,9 +736,21 @@ class Tarjeta(QWidget):
         self.setAttribute(Qt.WA_TranslucentBackground)
         self.setAttribute(Qt.WA_ShowWithoutActivating)
         self.setFixedWidth(ANCHO_TARJETA)
-        self._lista = QVBoxLayout(self)
-        self._lista.setContentsMargins(12, 10, 12, 10)
+        raiz_t = QVBoxLayout(self)
+        raiz_t.setContentsMargins(8, 8, 8, 8)
+        raiz_t.setSpacing(0)
+        cont_t = QWidget()
+        self._lista = QVBoxLayout(cont_t)
+        self._lista.setContentsMargins(4, 2, 6, 2)
         self._lista.setSpacing(8)
+        self._scroll_t = QScrollArea()
+        self._scroll_t.setWidgetResizable(True)
+        self._scroll_t.setFrameShape(QFrame.NoFrame)
+        self._scroll_t.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self._scroll_t.viewport().setAutoFillBackground(False)
+        self._scroll_t.setStyleSheet(css_scroll(tema()))
+        self._scroll_t.setWidget(cont_t)
+        raiz_t.addWidget(self._scroll_t)
         self._hay = False
 
     def actualizar(self, dispositivos):
@@ -764,12 +776,18 @@ class Tarjeta(QWidget):
             contenedor.setLayout(fila)
             self._lista.addWidget(contenedor)
         if self.isVisible():
-            self.adjustSize()
+            self._ajustar_tarjeta()
+
+    def _ajustar_tarjeta(self):
+        self._lista.activate()
+        h = self._lista.sizeHint().height()
+        self._scroll_t.setFixedHeight(max(44, min(int(h), 240)))
+        self.adjustSize()
 
     def mostrar_sobre(self, ventana):
         if not self._hay:
             return
-        self.adjustSize()
+        self._ajustar_tarjeta()
         pantalla = (ventana.pantalla_actual()
                     if hasattr(ventana, "pantalla_actual")
                     else QApplication.primaryScreen())
@@ -925,7 +943,7 @@ class Panel(QWidget):
         self.setUpdatesEnabled(True)
         self.update()
 
-    # ----- tamaño: siempre el mismo en todas las pestañas -----
+    # ----- tamaño: compacto con scroll en todas las pestañas -----
     def _ajustar(self):
         ancho = ANCHO_PANEL - 32 - MARGEN_SCROLL
         lay_pag = self._paginas[1].layout()
@@ -934,9 +952,10 @@ class Panel(QWidget):
         h = lay_pag.totalHeightForWidth(ancho)
         if h <= 0:
             h = lay_pag.sizeHint().height()
-        pantalla = QApplication.screenAt(QCursor.pos()) or QApplication.primaryScreen()
+        pantalla = self._pantalla_abierta or QApplication.screenAt(QCursor.pos()) or QApplication.primaryScreen()
         disponible = pantalla.availableGeometry().height()
-        h = max(160, min(int(h), max(160, disponible - 280)))
+        tope = min(330, max(160, disponible - 340))
+        h = max(160, min(int(h), tope))
         self._scroll.setFixedHeight(h)
         lay = self.layout()
         lay.invalidate()
