@@ -52,6 +52,9 @@ def subtitulo(d):
     c = conexion(d)
     if c and c != d["estado"]:
         partes.append(c)
+    uc = d.get("ultima_carga")
+    if uc:
+        partes.append(f"carga {uc}")
     return " · ".join(partes)
 
 
@@ -68,6 +71,9 @@ def subtitulo_html(d, con_valor=True):
     c = conexion(d)
     if c and c != d["estado"]:
         partes.append(c)
+    uc = d.get("ultima_carga")
+    if uc:
+        partes.append(f"carga {uc}")
     return " · ".join(partes)
 
 
@@ -1470,6 +1476,42 @@ def clave_evento(d):
     return f"{d['tipo']}|{d['nombre']}"
 
 
+def _texto_tiempo(ts):
+    seg = max(0, int(time.time() - ts))
+    if seg < 60:
+        return "recién"
+    if seg < 3600:
+        return f"hace {seg // 60} min"
+    if seg < 86400:
+        return f"hace {seg // 3600} h"
+    return f"hace {seg // 86400} d"
+
+
+def _registrar_historial(lista):
+    hist = dict(AJ.get("historial"))
+    cambio = False
+    ahora = int(time.time())
+    for d in lista:
+        if not d.get("conectado", True) or d.get("nivel") is None:
+            continue
+        clave = clave_evento(d)
+        nivel = int(d["nivel"])
+        reg = dict(hist.get(clave, {}))
+        puntos = list(reg.get("puntos", []))
+        if nivel >= 98 or (d.get("estado") == "Cargando" and nivel >= 95):
+            if reg.get("ultima_carga") != ahora:
+                reg["ultima_carga"] = ahora
+                cambio = True
+        if not puntos or puntos[-1][1] != nivel:
+            puntos.append([ahora, nivel])
+            reg["puntos"] = puntos[-24:]
+            cambio = True
+        if cambio:
+            hist[clave] = reg
+    if cambio:
+        AJ.set("historial", hist)
+
+
 class Distribuidor(QObject):
     """Reparte cada lectura: conectados a todo, desconectados solo al panel."""
 
@@ -1553,6 +1595,7 @@ class Distribuidor(QObject):
         iconos_m = AJ.get("iconos_manuales")
         umbrales = AJ.get("umbrales_dispositivos")
         umbral_global = AJ.get("umbral_bajo")
+        hist = AJ.get("historial")
         orden = AJ.get("orden")
         pos_orden = {c: i for i, c in enumerate(orden)}
         salida = []
@@ -1565,6 +1608,9 @@ class Distribuidor(QObject):
             if clave in iconos_m:
                 copia["icono_manual"] = iconos_m[clave]
             copia["umbral_bajo"] = umbrales.get(clave, umbral_global)
+            uc = hist.get(clave, {}).get("ultima_carga")
+            if uc:
+                copia["ultima_carga"] = _texto_tiempo(uc)
             salida.append((pos_orden.get(clave, len(orden) + idx), copia))
         salida.sort(key=lambda par: par[0])
         return [par[1] for par in salida]
@@ -1584,6 +1630,7 @@ class Distribuidor(QObject):
     def repartir(self, lista):
         self._eventos(lista)
         self._avisos(lista)
+        _registrar_historial(lista)
         if lista == self._ultima:      # nada ha cambiado: no se redibuja
             return
         self._ultima = [dict(d) for d in lista]

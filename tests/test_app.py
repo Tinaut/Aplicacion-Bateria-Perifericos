@@ -265,7 +265,7 @@ class TestIconos(unittest.TestCase):
             {"nombre": "Raton", "tipo": "bluetooth", "id": "A", "nivel": 80, "nivel_texto": None, "estado": "Conectado", "conectado": True},
             {"nombre": "Teclado", "tipo": "bluetooth", "id": "B", "nivel": 60, "nivel_texto": None, "estado": "Conectado", "conectado": True},
         ]
-        with patch.object(ajustes.AJ, "get", side_effect=lambda k: {"bluetooth|B": "Mi Teclado"} if k == "alias" else (["bluetooth|B", "bluetooth|A"] if k == "orden" else ({} if k in ("iconos_manuales", "umbrales_dispositivos") else ([] if k == "ocultos" else 20)))):
+        with patch.object(ajustes.AJ, "get", side_effect=lambda k: {"bluetooth|B": "Mi Teclado"} if k == "alias" else (["bluetooth|B", "bluetooth|A"] if k == "orden" else ({} if k in ("iconos_manuales", "umbrales_dispositivos", "historial") else ([] if k == "ocultos" else 20)))):
             res = dist._aplicar_preferencias(lista)
         self.assertEqual([d["nombre"] for d in res], ["Mi Teclado", "Raton"])
 
@@ -286,6 +286,18 @@ class TestIconos(unittest.TestCase):
         with patch.object(ajustes.AJ, "get", side_effect=lambda k: {"auriculares|Cascos": 30} if k == "umbrales_dispositivos" else (20 if k == "umbral_bajo" else (True if k == "notificar_bateria_baja" else False))):
             dist._avisos(dev)
         av.mostrar.assert_called_once()
+
+    def test_historial_registra_ultima_carga(self):
+        hist_mem = {}
+        with patch.object(ajustes.AJ, "get", side_effect=lambda k: hist_mem if k == "historial" else 20), \
+             patch.object(ajustes.AJ, "set", side_effect=lambda k, v: hist_mem.update(v)):
+            principal._registrar_historial([
+                {"nombre": "Cascos", "tipo": "auriculares", "nivel": 100,
+                 "estado": "En uso", "conectado": True}
+            ])
+        self.assertIn("auriculares|Cascos", hist_mem)
+        self.assertIn("ultima_carga", hist_mem["auriculares|Cascos"])
+        self.assertEqual(hist_mem["auriculares|Cascos"]["puntos"][-1][1], 100)
 
     def test_oculta_con_juego_d3d_y_window_from_point_nulo(self):
         info_mock = MagicMock()
@@ -388,7 +400,7 @@ class TestIconos(unittest.TestCase):
             {"nombre": "Raton", "tipo": "bluetooth", "id": "A", "nivel": 80, "nivel_texto": None, "estado": "Conectado", "conectado": True},
             {"nombre": "Teclado", "tipo": "bluetooth", "id": "B", "nivel": 60, "nivel_texto": None, "estado": "Conectado", "conectado": True},
         ]
-        with patch.object(ajustes.AJ, "get", side_effect=lambda k: {"bluetooth|B": "Mi Teclado"} if k == "alias" else (["bluetooth|B", "bluetooth|A"] if k == "orden" else ({} if k in ("iconos_manuales", "umbrales_dispositivos") else ([] if k == "ocultos" else 20)))):
+        with patch.object(ajustes.AJ, "get", side_effect=lambda k: {"bluetooth|B": "Mi Teclado"} if k == "alias" else (["bluetooth|B", "bluetooth|A"] if k == "orden" else ({} if k in ("iconos_manuales", "umbrales_dispositivos", "historial") else ([] if k == "ocultos" else 20)))):
             res = dist._aplicar_preferencias(lista)
         self.assertEqual([d["nombre"] for d in res], ["Mi Teclado", "Raton"])
 
@@ -409,6 +421,18 @@ class TestIconos(unittest.TestCase):
         with patch.object(ajustes.AJ, "get", side_effect=lambda k: {"auriculares|Cascos": 30} if k == "umbrales_dispositivos" else (20 if k == "umbral_bajo" else (True if k == "notificar_bateria_baja" else False))):
             dist._avisos(dev)
         av.mostrar.assert_called_once()
+
+    def test_historial_registra_ultima_carga(self):
+        hist_mem = {}
+        with patch.object(ajustes.AJ, "get", side_effect=lambda k: hist_mem if k == "historial" else 20), \
+             patch.object(ajustes.AJ, "set", side_effect=lambda k, v: hist_mem.update(v)):
+            principal._registrar_historial([
+                {"nombre": "Cascos", "tipo": "auriculares", "nivel": 100,
+                 "estado": "En uso", "conectado": True}
+            ])
+        self.assertIn("auriculares|Cascos", hist_mem)
+        self.assertIn("ultima_carga", hist_mem["auriculares|Cascos"])
+        self.assertEqual(hist_mem["auriculares|Cascos"]["puntos"][-1][1], 100)
 
 
 if __name__ == "__main__":
