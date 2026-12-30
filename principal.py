@@ -50,6 +50,8 @@ def conexion(d):
         return "2.4 GHz"
     if d["tipo"] == "bluetooth":
         return "Bluetooth"
+    if d["tipo"] == "sistema":
+        return "Interna"
     return ""
 
 
@@ -1020,6 +1022,14 @@ class Panel(QWidget):
             "Muestra un único icono resumen en lugar de uno por dispositivo.",
             sw_res))
 
+        sw_sis = Interruptor(AJ.get("mostrar_bateria_sistema"))
+        sw_sis.toggled.connect(
+            lambda v: AJ.set("mostrar_bateria_sistema", bool(v)))
+        lay.addWidget(fila_ajuste(
+            "Batería del equipo",
+            "Muestra la batería interna del portátil si dispone de una.",
+            sw_sis))
+
         atajo_lbl = QLabel("Ctrl + Alt + B")
         atajo_lbl.setStyleSheet(css_titulo(t, 13))
         lay.addWidget(fila_ajuste(
@@ -1851,6 +1861,8 @@ def main():
             seguidor.set_activo(AJ.get("mostrar_indicador"))
             ventana._revisar_visibilidad()
             ocultar_tarjeta()
+        elif clave == "mostrar_bateria_sistema":
+            lector.actualizar_ya()
         elif clave in ("umbral_bajo", "ocultos", "bandeja_resumen",
                        "alias", "iconos_manuales", "orden",
                        "umbrales_dispositivos", "modo_compacto"):

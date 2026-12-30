@@ -65,6 +65,29 @@ class TestBateriaCore(unittest.TestCase):
         nombres = [d["nombre"] for d in res]
         self.assertEqual(nombres, ["Mando Xbox", "Xbox Wireless Controller"])
 
+    def test_bateria_sistema_en_portatil_y_sobremesa(self):
+        def fake_portatil(ptr):
+            sps = ctypes.cast(ptr, ctypes.POINTER(bateria_core._SYSTEM_POWER_STATUS)).contents
+            sps.ACLineStatus = 0
+            sps.BatteryFlag = 1
+            sps.BatteryLifePercent = 72
+            return 1
+
+        with patch.object(ctypes.windll.kernel32, "GetSystemPowerStatus", side_effect=fake_portatil):
+            res = bateria_core._bateria_sistema()
+        self.assertEqual(len(res), 1)
+        self.assertEqual(res[0]["nivel"], 72)
+        self.assertEqual(res[0]["tipo"], "sistema")
+
+        def fake_sobremesa(ptr):
+            sps = ctypes.cast(ptr, ctypes.POINTER(bateria_core._SYSTEM_POWER_STATUS)).contents
+            sps.BatteryFlag = 128
+            sps.BatteryLifePercent = 255
+            return 1
+
+        with patch.object(ctypes.windll.kernel32, "GetSystemPowerStatus", side_effect=fake_sobremesa):
+            self.assertEqual(bateria_core._bateria_sistema(), [])
+
     def test_cache_bluetooth_sincrono_al_inicio_y_al_forzar(self):
         bateria_core._cache_bt.update(
             {"t": -1e9, "datos": [], "leyendo": False,

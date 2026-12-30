@@ -102,7 +102,8 @@ class Lector(QObject):
     def _bucle(self):
         while not self._parar.is_set():
             try:
-                datos = bateria_core.obtener_dispositivos()
+                datos = bateria_core.obtener_dispositivos(
+                    incluir_sistema=AJ.get("mostrar_bateria_sistema"))
             except Exception:
                 datos = []
             self.nuevos.emit(datos)

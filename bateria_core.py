@@ -240,7 +240,33 @@ def _bluetooth_con_cache():
     return copia
 
 
-def obtener_dispositivos():
+class _SYSTEM_POWER_STATUS(ctypes.Structure):
+    _fields_ = [
+        ("ACLineStatus", ctypes.c_ubyte),
+        ("BatteryFlag", ctypes.c_ubyte),
+        ("BatteryLifePercent", ctypes.c_ubyte),
+        ("SystemStatusFlag", ctypes.c_ubyte),
+        ("BatteryLifeTime", ctypes.c_uint),
+        ("BatteryFullLifeTime", ctypes.c_uint),
+    ]
+
+
+def _bateria_sistema():
+    """Devuelve la batería interna del portátil si existe."""
+    sps = _SYSTEM_POWER_STATUS()
+    try:
+        ok = ctypes.windll.kernel32.GetSystemPowerStatus(ctypes.byref(sps))
+    except Exception:
+        return []
+    if not ok or (sps.BatteryFlag & 128) or sps.BatteryLifePercent > 100:
+        return []
+    cargando = sps.ACLineStatus == 1 and bool(sps.BatteryFlag & 8)
+    estado = "Cargando" if cargando else ("Conectado" if sps.ACLineStatus == 1 else "En uso")
+    return [{"nombre": "Batería del equipo", "tipo": "sistema",
+             "nivel": int(sps.BatteryLifePercent), "estado": estado}]
+
+
+def obtener_dispositivos(incluir_sistema=False):
     bluetooth = _bluetooth_con_cache()
     mandos = _mandos()
     # Si hay mandos conectados por Bluetooth, se descuenta uno de XInput por cada
@@ -254,7 +280,8 @@ def obtener_dispositivos():
     if mandos:
         bluetooth = [d for d in bluetooth
                      if d["conectado"] or not _es_mando_bt(d)]
-    lista = _headsets() + mandos + bluetooth
+    sistema = _bateria_sistema() if incluir_sistema else []
+    lista = sistema + _headsets() + mandos + bluetooth
     for d in lista:
         d.setdefault("nivel_texto", None)  # solo el mando por XInput lo rellena
         d.setdefault("conectado", True)

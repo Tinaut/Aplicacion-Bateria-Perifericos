@@ -26,6 +26,7 @@ POR_DEFECTO = {
     "efecto": "parpadeo",      # ninguno | parpadeo
     "sonido": True,
     "bandeja_resumen": False,  # True = un solo icono en la bandeja
+    "mostrar_bateria_sistema": False,  # True = batería interna del portátil
     "ocultos": [],             # dispositivos que no salen en el indicador
     "alias": {},               # clave -> nombre personalizado
     "iconos_manuales": {},     # clave -> tipo de icono manual

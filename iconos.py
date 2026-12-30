@@ -21,6 +21,7 @@ ICONOS_DISPONIBLES = (
     ("teclado", "Teclado"),
     ("altavoz", "Altavoz"),
     ("movil", "Móvil"),
+    ("sistema", "Equipo"),
     ("generico", "Bluetooth"),
 )
 
@@ -29,6 +30,8 @@ def tipo_icono(d):
     manual = d.get("icono_manual")
     if manual and manual != "auto":
         return manual
+    if d["tipo"] == "sistema":
+        return "sistema"
     nombre = d["nombre"].lower()
     if d["tipo"] == "auriculares":
         return "auriculares"
@@ -126,6 +129,10 @@ def dibujar_icono(p, tipo, color, grosor=6.5):
         p.setPen(Qt.NoPen)
         p.setBrush(c)
         p.drawEllipse(QPointF(50, 62), 4.5, 4.5)
+
+    elif tipo == "sistema":
+        p.drawRoundedRect(QRectF(16, 20, 68, 46), 6, 6)
+        p.drawLine(10, 74, 90, 74)
 
     else:                                  # genérico (Bluetooth)
         runa = QPainterPath()
