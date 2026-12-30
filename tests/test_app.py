@@ -366,6 +366,37 @@ class TestIconos(unittest.TestCase):
             self.assertFalse(
                 indicador.boton_inicio_visible(101, (100, 1040, 140, 1080)))
 
+    def test_no_oculta_segunda_pantalla_si_ventana_activa_no_es_pantalla_completa(self):
+        info2 = MagicMock()
+        info2.rcMonitor = MagicMock(left=-1360, top=306, right=0, bottom=1074)
+
+        def fake_rect(hwnd, ptr):
+            rect = ctypes.cast(ptr, ctypes.POINTER(indicador.wintypes.RECT)).contents
+            if hwnd == 202:
+                rect.left, rect.top, rect.right, rect.bottom = -1360, 1026, 0, 1074
+            else:
+                # Ventana normal en segunda pantalla (no cubre todo el monitor)
+                rect.left, rect.top, rect.right, rect.bottom = -1000, 400, -200, 900
+            return 1
+
+        def fake_class(hwnd, buf, _n):
+            buf.value = "Shell_SecondaryTrayWnd" if hwnd == 202 else "ApplicationFrameWindow"
+            return len(buf.value)
+
+        with patch("indicador._info_monitor", return_value=(2, info2)), \
+             patch("indicador._estado_notificacion_windows", return_value=3), \
+             patch("indicador._barras_de_tareas", return_value=[101, 202]), \
+             patch("indicador._hay_pantalla_completa_en", return_value=False), \
+             patch.object(indicador._user32, "IsWindowVisible", return_value=1), \
+             patch.object(indicador._user32, "GetForegroundWindow", return_value=888), \
+             patch.object(indicador._user32, "MonitorFromWindow", return_value=2), \
+             patch.object(indicador._user32, "GetWindowRect", side_effect=fake_rect), \
+             patch.object(indicador._user32, "WindowFromPoint", return_value=202), \
+             patch.object(indicador._user32, "GetAncestor", return_value=202), \
+             patch.object(indicador._user32, "GetClassNameW", side_effect=fake_class):
+            self.assertTrue(
+                indicador.boton_inicio_visible(202, (-1078, 1026, -1033, 1074)))
+
     def test_pantalla_de_hwnd_empareja_por_coordenadas(self):
         lector = MagicMock()
         ind = indicador.Indicador(lector)

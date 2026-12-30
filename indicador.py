@@ -204,11 +204,18 @@ def boton_inicio_visible(tray_hwnd, rect_inicio, ignorar_hwnds=()):
     # 1) Estado global de pantalla completa / juego D3D / presentación
     quns = _estado_notificacion_windows()
     if quns in (1, 2, 3, 4):
-        fg = u.GetForegroundWindow()
-        if fg and fg not in ignorar_hwnds and u.MonitorFromWindow(fg, 2) == mon:
-            return False
         if len(_barras_de_tareas()) <= 1:
             return False
+        fg = u.GetForegroundWindow()
+        if fg and fg not in ignorar_hwnds and u.MonitorFromWindow(fg, 2) == mon:
+            clase_fg = ctypes.create_unicode_buffer(128)
+            u.GetClassNameW(fg, clase_fg, 128)
+            rf = wintypes.RECT()
+            if (clase_fg.value not in CLASES_ESCRITORIO
+                    and u.GetWindowRect(fg, ctypes.byref(rf))):
+                if (rf.left <= m.left and rf.top <= m.top
+                        and rf.right >= m.right and rf.bottom >= m.bottom):
+                    return False
 
     # 2) Barra oculta automáticamente: casi no queda parte dentro del monitor
     rb = wintypes.RECT()
