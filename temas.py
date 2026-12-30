@@ -55,10 +55,11 @@ def pintar_fondo(widget, total=False, destello=False):
         p.setPen(QPen(QColor(t.acento), 1.5))
     p.drawRoundedRect(zona, radio, radio)
     if destello:
+        intensidad = float(destello) if not isinstance(destello, bool) else 1.0
         brillo = QColor(t.acento)
-        brillo.setAlphaF(0.45)
+        brillo.setAlphaF(max(0.0, min(1.0, 0.45 * intensidad)))
         p.setBrush(brillo)
-        p.setPen(QPen(QColor(t.acento), 3))
+        p.setPen(QPen(QColor(t.acento), 2.5))
         p.drawRoundedRect(zona, radio, radio)
 
 

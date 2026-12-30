@@ -9,7 +9,9 @@ import urllib.request
 import winsound
 
 import shiboken6
-from PySide6.QtCore import QObject, QPointF, QRectF, Qt, QTimer, Signal, Slot
+from PySide6.QtCore import (QEasingCurve, QObject, QPointF,
+                            QPropertyAnimation, QRectF, Qt, QTimer, Signal,
+                            Slot)
 from PySide6.QtGui import (QColor, QCursor, QFont, QPainter, QPainterPath,
                            QPen, QPolygonF)
 from PySide6.QtWidgets import (QAbstractButton, QApplication, QButtonGroup,
@@ -271,6 +273,20 @@ def vaciar(layout):
         w = layout.takeAt(0).widget()
         if w:
             w.deleteLater()
+
+
+def _animar_entrada(widget, duracion=140):
+    anim = getattr(widget, "_anim_entrada", None)
+    if anim is not None:
+        anim.stop()
+    widget.setWindowOpacity(0.0)
+    anim = QPropertyAnimation(widget, b"windowOpacity", widget)
+    anim.setDuration(duracion)
+    anim.setStartValue(0.0)
+    anim.setEndValue(1.0)
+    anim.setEasingCurve(QEasingCurve.OutCubic)
+    widget._anim_entrada = anim
+    anim.start()
 
 
 def arriba_de_la_barra():
@@ -659,6 +675,7 @@ class Aviso(QWidget):
         self.move(int(g.right() - self.width() - 16),
                   int(g.bottom() - self.height() - 12))
         self.show()
+        _animar_entrada(self)
         self._temporizador.start()
 
     def mouseReleaseEvent(self, e):
@@ -719,6 +736,7 @@ class Tarjeta(QWidget):
         x = max(g.left() + 8, min(x, g.right() - self.width() - 8))
         self.move(int(x), int(ventana.y() - self.height() - 8))
         self.show()
+        _animar_entrada(self, 110)
 
     def paintEvent(self, _):
         pintar_fondo(self)
@@ -1426,6 +1444,7 @@ class Panel(QWidget):
         self._ajustar()
         self._colocar()
         self.show()
+        _animar_entrada(self)
         self.activateWindow()
         self._actualizar_subtitulo()
         self._tim_rel.start()

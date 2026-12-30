@@ -446,8 +446,8 @@ class Indicador(QWidget):
 
     # ----- destello -----
     def parpadear(self):
-        self._destello = 7          # impar = encendido; 4 destellos en total
-        self._tim_destello.start(170)
+        self._destello = 28          # pulso suave en 28 pasos (~840 ms)
+        self._tim_destello.start(30)
         self.update()
 
     def _paso_destello(self):
@@ -662,7 +662,11 @@ class Indicador(QWidget):
 
     # ----- aspecto y menú -----
     def paintEvent(self, _):
-        pintar_fondo(self, total=True, destello=self._destello % 2 == 1)
+        import math
+        intensidad = 0.0
+        if self._destello > 0:
+            intensidad = 0.5 - 0.5 * math.cos(self._destello * math.pi / 7.0)
+        pintar_fondo(self, total=True, destello=intensidad)
 
     def contextMenuEvent(self, e):
         menu = QMenu(self)
