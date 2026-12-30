@@ -56,7 +56,7 @@ def pintar_fondo(widget, total=False, destello=False):
     p.drawRoundedRect(zona.adjusted(-0.8, -0.5, 0.8, 1.2), radio + 0.5, radio + 0.5)
 
     fondo = QColor(t.fondo)
-    opacidad = min(t.opacidad, 0.72) if AJ.get("desenfoque_win11") else t.opacidad
+    opacidad = min(t.opacidad, 0.48) if AJ.get("desenfoque_win11") else t.opacidad
     fondo.setAlphaF(opacidad)
     p.setBrush(fondo)
     if t.estilo == "sin_bordes":
