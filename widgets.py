@@ -195,6 +195,33 @@ class IconoBateria(QWidget):
                                      QPointF(16.5, 6.4), QPointF(13.7, 6.4)]))
 
 
+class BarraNivel(QWidget):
+    """Barra de progreso fina (3 px) para visualizar el nivel de batería."""
+
+    def __init__(self, fraccion_val, color, parent=None):
+        super().__init__(parent)
+        self._frac = fraccion_val
+        self._color = QColor(color)
+        self.setFixedHeight(3)
+
+    def paintEvent(self, _):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        t = tema()
+        pista = QColor(255, 255, 255, 24) if t.oscuro else QColor(0, 0, 0, 20)
+        p.setPen(Qt.NoPen)
+        p.setBrush(pista)
+        r = QRectF(0, 0, self.width(), self.height())
+        p.drawRoundedRect(r, 1.5, 1.5)
+        if self._frac is not None:
+            f = max(0.0, min(1.0, float(self._frac)))
+            if f > 0:
+                p.setBrush(self._color)
+                p.drawRoundedRect(
+                    QRectF(0, 0, max(3.0, self.width() * f), self.height()),
+                    1.5, 1.5)
+
+
 class OjoVisible(QWidget):
     """Ojo para mostrar u ocultar un dispositivo en el indicador de la barra."""
 

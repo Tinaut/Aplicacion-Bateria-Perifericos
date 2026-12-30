@@ -17,10 +17,10 @@ from iconos import ICONOS_DISPONIBLES, tipo_icono
 from indicador import ALERTA, VERDE_CARGA, en_pantalla_completa, texto_y_color
 from temas import (ESTILOS, TEMAS, aplicar_estilo_dialogo, aplicar_estilo_menu,
                    pintar_fondo, tema)
-from widgets import (ANCHO_PANEL, MARGEN_SCROLL, CuadroIcono, DescargaHC,
-                     IconoBateria, Interruptor, LogoApp, OjoVisible, Segmentado,
-                     VistaPreviaIndicador, _animar_entrada, bloque_ajuste,
-                     boton_icono, clave_evento, control_efecto,
+from widgets import (ANCHO_PANEL, MARGEN_SCROLL, BarraNivel, CuadroIcono,
+                     DescargaHC, IconoBateria, Interruptor, LogoApp, OjoVisible,
+                     Segmentado, VistaPreviaIndicador, _animar_entrada,
+                     bloque_ajuste, boton_icono, clave_evento, control_efecto,
                      control_opacidad, control_umbral, css_scroll, css_suave,
                      css_titulo, cuadro_icono, fila_ajuste, fraccion,
                      selector_acento, selector_niveles, selector_perfiles,
@@ -220,11 +220,25 @@ class Panel(QWidget):
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(12)
 
-        etiqueta = QLabel("CONECTADOS")
-        etiqueta.setStyleSheet(
+        cab_con = QHBoxLayout()
+        cab_con.setContentsMargins(0, 0, 0, 0)
+        self._lbl_con = QLabel("CONECTADOS")
+        self._lbl_con.setStyleSheet(
             f"color: {t.suave}; font-size: 11px; font-weight: bold;"
             "background: transparent;")
-        lay.addWidget(etiqueta)
+        cab_con.addWidget(self._lbl_con, 1)
+
+        self._btn_mostrar_ocultos = QPushButton("Mostrar ocultos")
+        self._btn_mostrar_ocultos.setCursor(Qt.PointingHandCursor)
+        self._btn_mostrar_ocultos.setStyleSheet(
+            f"QPushButton {{ color: {t.acento}; background: transparent;"
+            " border: none; padding: 0; font-size: 11px; font-weight: 600; }"
+            f"QPushButton:hover {{ color: {t.texto}; }}")
+        self._btn_mostrar_ocultos.clicked.connect(
+            lambda _=False: AJ.set("ocultos", []))
+        self._btn_mostrar_ocultos.setVisible(bool(AJ.get("ocultos")))
+        cab_con.addWidget(self._btn_mostrar_ocultos)
+        lay.addLayout(cab_con)
 
         self._lista = QVBoxLayout()
         self._lista.setSpacing(8)
@@ -557,7 +571,9 @@ class Panel(QWidget):
     def _marco(self, t):
         marco = QFrame()
         marco.setObjectName("fila")
-        marco.setStyleSheet(f"#fila {{ background: {t.fila}; border-radius: 8px; }}")
+        marco.setStyleSheet(
+            f"#fila {{ background: {t.fila}; border-radius: 8px; }}"
+            f"#fila:hover {{ background: {t.hover}; }}")
         caja = QHBoxLayout(marco)
         caja.setContentsMargins(12, 10, 14, 10)
         caja.setSpacing(12)
@@ -570,7 +586,7 @@ class Panel(QWidget):
         marco, caja = self._marco(t)
         caja.addWidget(cuadro_icono(d, 40))
         centro = QVBoxLayout()
-        centro.setSpacing(2)
+        centro.setSpacing(3)
         nombre = QLabel(d["nombre"])
         nombre.setToolTip(d["nombre"])
         nombre.setStyleSheet(css_titulo(t))
@@ -581,6 +597,7 @@ class Panel(QWidget):
         sub.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         centro.addWidget(nombre)
         centro.addWidget(sub)
+        centro.addWidget(BarraNivel(fraccion(d), color))
         caja.addLayout(centro, 1)
         caja.addWidget(IconoBateria(fraccion(d), color, carga))
         valor = QLabel(texto)
@@ -773,6 +790,19 @@ class Panel(QWidget):
         self._refrescando = False
         if shiboken6.isValid(self._btn_refrescar):
             self._btn_refrescar.setEnabled(True)
+        if hasattr(self, "_lbl_con") and shiboken6.isValid(self._lbl_con):
+            niveles = [int(d["nivel"]) for d in conectados
+                       if d.get("nivel") is not None and d["nivel"] >= 0]
+            if niveles:
+                media = round(sum(niveles) / len(niveles))
+                self._lbl_con.setText(f"CONECTADOS · Media {media}%")
+            else:
+                self._lbl_con.setText("CONECTADOS")
+        if hasattr(self, "_btn_mostrar_ocultos") and shiboken6.isValid(self._btn_mostrar_ocultos):
+            ocultos = AJ.get("ocultos")
+            self._btn_mostrar_ocultos.setVisible(bool(ocultos))
+            if ocultos:
+                self._btn_mostrar_ocultos.setText(f"Mostrar ocultos ({len(ocultos)})")
         if not (shiboken6.isValid(self._lista)
                 and shiboken6.isValid(self._lista_desc)
                 and shiboken6.isValid(self._sub)):
