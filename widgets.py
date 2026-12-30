@@ -472,8 +472,7 @@ def selector_perfiles():
     lay.setSpacing(6)
 
     def aplicar(vals):
-        for k, v in vals.items():
-            AJ.set(k, v)
+        AJ.actualizar_lote(vals)
         AJ.flush()
 
     for nombre, vals in PERFILES_DISENO:

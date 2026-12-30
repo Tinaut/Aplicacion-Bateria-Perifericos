@@ -80,6 +80,20 @@ class Ajustes(QObject):
         if self._d.get(clave) == valor:
             return
         self._d[clave] = valor
+        self._programar_guardado()
+        self.cambiado.emit(clave)
+
+    def actualizar_lote(self, valores):
+        cambio = False
+        for clave, valor in valores.items():
+            if self._d.get(clave) != valor:
+                self._d[clave] = valor
+                cambio = True
+        if cambio:
+            self._programar_guardado()
+            self.cambiado.emit("lote")
+
+    def _programar_guardado(self):
         if QCoreApplication.instance() is not None:
             if self._timer_guardar is None:
                 self._timer_guardar = QTimer(self)
@@ -89,7 +103,6 @@ class Ajustes(QObject):
             self._timer_guardar.start()
         else:
             self._escribir_disco()
-        self.cambiado.emit(clave)
 
 
 AJ = Ajustes()

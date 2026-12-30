@@ -372,8 +372,8 @@ def main():
             ventana.update()
             tarjeta.update()
         elif clave in ("tema", "acento", "estilo", "efecto",
-                       "color_alta", "color_media", "color_baja"):
-            if clave == "tema":
+                       "color_alta", "color_media", "color_baja", "lote"):
+            if clave in ("tema", "estilo", "lote"):
                 for w in (panel, tarjeta, aviso):
                     aplicar_desenfoque_win11(w)
             distribuidor.releer()
