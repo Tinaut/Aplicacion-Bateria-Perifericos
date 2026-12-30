@@ -116,6 +116,11 @@ def _estado_notificacion_windows():
     return 5
 
 
+def en_pantalla_completa():
+    """True si Windows indica que hay un juego/app a pantalla completa o presentación."""
+    return _estado_notificacion_windows() in (1, 2, 3, 4)
+
+
 def _esta_oculta_dwm(hwnd):
     if not _dwmapi:
         return False

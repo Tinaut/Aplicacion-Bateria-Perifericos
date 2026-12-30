@@ -14,6 +14,7 @@ POR_DEFECTO = {
     "mostrar_indicador": True,
     "notificar_bateria_baja": True,
     "avisar_conexion": True,
+    "no_molestar_juego": True,
     "tema": "oscuro",          # oscuro | claro | windows
     "acento": "#0078D4",
     "estilo": "marco",         # marco | sin_bordes | capsula

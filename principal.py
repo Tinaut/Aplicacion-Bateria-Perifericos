@@ -22,7 +22,7 @@ from bandeja import Bandeja, Lector
 from bateria_core import buscar_headsetcontrol
 from iconos import ICONOS_DISPONIBLES, dibujar_icono, dibujar_logo, tipo_icono
 from indicador import (ALERTA, VERDE_CARGA, Indicador, SeguidorInicio,
-                       rect_barra, texto_y_color)
+                       en_pantalla_completa, rect_barra, texto_y_color)
 from temas import (ACENTOS, ESTILOS, PALETA_NIVELES, TEMAS, pintar_fondo,
                    tema)
 
@@ -945,6 +945,13 @@ class Panel(QWidget):
             "Avisos de conexión",
             "Avisa cuando se conecta o se desconecta un dispositivo.", sw_con))
 
+        sw_dnd = Interruptor(AJ.get("no_molestar_juego"))
+        sw_dnd.toggled.connect(lambda v: AJ.set("no_molestar_juego", bool(v)))
+        lay.addWidget(fila_ajuste(
+            "No molestar en juegos",
+            "Silencia avisos y sonidos cuando hay un juego o app a pantalla completa.",
+            sw_dnd))
+
         lay.addWidget(fila_ajuste(
             "Umbral de batería baja",
             "Por debajo se muestra en rojo y se avisa.", control_umbral()))
@@ -1443,12 +1450,16 @@ class Distribuidor(QObject):
         for c in sorted(confirmados):
             self.evento("retirado", self._nombres.get(c, c))
 
+    def _silenciado(self):
+        return AJ.get("no_molestar_juego") and en_pantalla_completa()
+
     def evento(self, tipo, nombre=None):
-        if AJ.get("sonido"):
+        silenciado = self._silenciado()
+        if AJ.get("sonido") and not silenciado:
             reproducir(tipo)
         if AJ.get("efecto") == "parpadeo":
             self._ventana.parpadear()
-        if nombre and AJ.get("avisar_conexion"):
+        if nombre and AJ.get("avisar_conexion") and not silenciado:
             titulo = ("Dispositivo conectado" if tipo == "conectado"
                       else "Dispositivo desconectado")
             self._aviso.mostrar(titulo, nombre, tipo,
@@ -1459,6 +1470,7 @@ class Distribuidor(QObject):
 
     def _avisos(self, lista):
         umbral = AJ.get("umbral_bajo")
+        silenciado = self._silenciado()
         for d in lista:
             if not d.get("conectado", True):
                 continue
@@ -1469,6 +1481,8 @@ class Distribuidor(QObject):
                 self._avisados.discard(clave)   # se rearma el aviso
                 continue
             if d["nivel"] <= umbral and clave not in self._avisados:
+                if silenciado:
+                    continue
                 self._avisados.add(clave)
                 if AJ.get("notificar_bateria_baja"):
                     self._aviso.mostrar(

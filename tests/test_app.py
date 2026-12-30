@@ -269,6 +269,15 @@ class TestIconos(unittest.TestCase):
             res = dist._aplicar_preferencias(lista)
         self.assertEqual([d["nombre"] for d in res], ["Mi Teclado", "Raton"])
 
+    def test_no_molestar_silencia_avisos_en_pantalla_completa(self):
+        bd, ven, tar, pan, av = MagicMock(), MagicMock(), MagicMock(), MagicMock(), MagicMock()
+        dist = principal.Distribuidor(bd, ven, tar, pan, av)
+        with patch("principal.en_pantalla_completa", return_value=True), \
+             patch("principal.reproducir") as mock_son:
+            dist.evento("conectado", "Raton")
+        av.mostrar.assert_not_called()
+        mock_son.assert_not_called()
+
     def test_oculta_con_juego_d3d_y_window_from_point_nulo(self):
         info_mock = MagicMock()
         info_mock.rcMonitor = MagicMock(left=0, top=0, right=1280, bottom=960)
@@ -373,6 +382,15 @@ class TestIconos(unittest.TestCase):
         with patch.object(ajustes.AJ, "get", side_effect=lambda k: {"bluetooth|B": "Mi Teclado"} if k == "alias" else (["bluetooth|B", "bluetooth|A"] if k == "orden" else ({} if k == "iconos_manuales" else ([] if k == "ocultos" else 20)))):
             res = dist._aplicar_preferencias(lista)
         self.assertEqual([d["nombre"] for d in res], ["Mi Teclado", "Raton"])
+
+    def test_no_molestar_silencia_avisos_en_pantalla_completa(self):
+        bd, ven, tar, pan, av = MagicMock(), MagicMock(), MagicMock(), MagicMock(), MagicMock()
+        dist = principal.Distribuidor(bd, ven, tar, pan, av)
+        with patch("principal.en_pantalla_completa", return_value=True), \
+             patch("principal.reproducir") as mock_son:
+            dist.evento("conectado", "Raton")
+        av.mostrar.assert_not_called()
+        mock_son.assert_not_called()
 
 
 if __name__ == "__main__":
