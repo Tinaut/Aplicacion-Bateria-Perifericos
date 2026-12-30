@@ -692,6 +692,11 @@ class Aviso(QWidget):
         raiz.addLayout(fila)
         return w
 
+    def _colocar(self, pantalla):
+        g = pantalla.availableGeometry()
+        self.move(int(g.right() - self.width() - 16),
+                  int(g.bottom() - self.height() - 12))
+
     def mostrar(self, titulo, texto, tipo="aviso", pantalla=None):
         if self._contenido is not None:
             self._raiz.removeWidget(self._contenido)
@@ -699,14 +704,18 @@ class Aviso(QWidget):
             self._contenido.deleteLater()
         self._contenido = self._crear_contenido(titulo, texto, tipo)
         self._raiz.addWidget(self._contenido)
-        self.layout().activate()
-        self.adjustSize()
+        self._raiz.invalidate()
+        self._raiz.activate()
+        h = self._raiz.totalHeightForWidth(ANCHO_AVISO)
+        if h <= 0:
+            h = self._raiz.sizeHint().height()
+        if h > 0:
+            self.setFixedHeight(int(h))
         pantalla = pantalla or QApplication.primaryScreen()
-        g = pantalla.availableGeometry()
-        self.move(int(g.right() - self.width() - 16),
-                  int(g.bottom() - self.height() - 12))
+        self._colocar(pantalla)
         self.show()
         _animar_entrada(self)
+        QTimer.singleShot(0, lambda p=pantalla: self._colocar(p))
         self._temporizador.start()
 
     def mouseReleaseEvent(self, e):

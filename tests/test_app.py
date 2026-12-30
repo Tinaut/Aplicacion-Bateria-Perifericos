@@ -295,6 +295,18 @@ class TestPanelYSeguidor(unittest.TestCase):
             ind.cerrar_hook()
             ind.close()
 
+    def test_aviso_mantiene_posicion_al_mostrar_dos_veces(self):
+        aviso = principal.Aviso()
+        try:
+            aviso.mostrar("Dispositivo conectado", "Dispositivo de prueba", "conectado")
+            pos1 = aviso.pos()
+            h1 = aviso.height()
+            aviso.mostrar("Dispositivo conectado", "Dispositivo de prueba", "conectado")
+            self.assertEqual(aviso.pos(), pos1)
+            self.assertEqual(aviso.height(), h1)
+        finally:
+            aviso.close()
+
 
 class TestIntegracionWindows(unittest.TestCase):
     def test_lectura_real_y_barras_windows(self):
@@ -525,6 +537,18 @@ class TestPanelYSeguidor(unittest.TestCase):
         finally:
             ind.cerrar_hook()
             ind.close()
+
+    def test_aviso_mantiene_posicion_al_mostrar_dos_veces(self):
+        aviso = principal.Aviso()
+        try:
+            aviso.mostrar("Dispositivo conectado", "Dispositivo de prueba", "conectado")
+            pos1 = aviso.pos()
+            h1 = aviso.height()
+            aviso.mostrar("Dispositivo conectado", "Dispositivo de prueba", "conectado")
+            self.assertEqual(aviso.pos(), pos1)
+            self.assertEqual(aviso.height(), h1)
+        finally:
+            aviso.close()
 
 
 class TestIntegracionWindows(unittest.TestCase):
