@@ -351,8 +351,10 @@ class ItemDispositivo(QWidget):
             self._color = t.bateria
         self._fuente = QFont("Segoe UI")
         self._fuente.setPixelSize(13)
+        self._compacto = bool(AJ.get("modo_compacto"))
         ancho_texto = QFontMetrics(self._fuente).horizontalAdvance(texto)
-        self.setFixedWidth(66 + ancho_texto + 2)
+        self._x_texto = 28 if self._compacto else 66
+        self.setFixedWidth(self._x_texto + ancho_texto + 2)
 
     def paintEvent(self, _):
         p = QPainter(self)
@@ -366,34 +368,36 @@ class ItemDispositivo(QWidget):
         dibujar_icono(p, self._tipo, self._t.acento, 10)
         p.restore()
 
-        # Batería
-        p.save()
-        p.translate(30, (alto - 14) / 2)
-        borde = VERDE_CARGA if self._carga else self._t.bateria
-        p.setBrush(Qt.NoBrush)
-        p.setPen(QPen(QColor(borde), 1.4))
-        p.drawRoundedRect(QRectF(1, 1, 24, 12), 3, 3)
-        p.setPen(Qt.NoPen)
-        p.setBrush(QColor(borde))
-        p.drawRoundedRect(QRectF(26, 4.5, 3, 5), 1, 1)
-        relleno = self._relleno
-        if self._carga and relleno is None:
-            relleno = 1.0
-        if relleno is not None:
-            p.setBrush(QColor(self._color))
-            p.drawRoundedRect(QRectF(3, 3, max(2.0, 20 * relleno), 8),
-                              1.5, 1.5)
-        if self._carga:
-            p.setBrush(QColor("#FFFFFF"))
-            p.drawPolygon(QPolygonF([QPointF(15, 3), QPointF(10, 7.6),
-                                     QPointF(12.8, 7.6), QPointF(11, 11),
-                                     QPointF(16.5, 6.4), QPointF(13.7, 6.4)]))
-        p.restore()
+        # Batería (se omite en modo compacto)
+        if not self._compacto:
+            p.save()
+            p.translate(30, (alto - 14) / 2)
+            borde = VERDE_CARGA if self._carga else self._t.bateria
+            p.setBrush(Qt.NoBrush)
+            p.setPen(QPen(QColor(borde), 1.4))
+            p.drawRoundedRect(QRectF(1, 1, 24, 12), 3, 3)
+            p.setPen(Qt.NoPen)
+            p.setBrush(QColor(borde))
+            p.drawRoundedRect(QRectF(26, 4.5, 3, 5), 1, 1)
+            relleno = self._relleno
+            if self._carga and relleno is None:
+                relleno = 1.0
+            if relleno is not None:
+                p.setBrush(QColor(self._color))
+                p.drawRoundedRect(QRectF(3, 3, max(2.0, 20 * relleno), 8),
+                                  1.5, 1.5)
+            if self._carga:
+                p.setBrush(QColor("#FFFFFF"))
+                p.drawPolygon(QPolygonF([QPointF(15, 3), QPointF(10, 7.6),
+                                         QPointF(12.8, 7.6), QPointF(11, 11),
+                                         QPointF(16.5, 6.4), QPointF(13.7, 6.4)]))
+            p.restore()
 
         # Texto
         p.setFont(self._fuente)
-        p.setPen(QColor(self._t.texto))
-        p.drawText(QRectF(66, 0, self.width() - 66, alto),
+        color_txt = self._color if self._compacto else self._t.texto
+        p.setPen(QColor(color_txt))
+        p.drawText(QRectF(self._x_texto, 0, self.width() - self._x_texto, alto),
                    Qt.AlignVCenter | Qt.AlignLeft, self._texto)
 
 

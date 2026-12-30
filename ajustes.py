@@ -18,6 +18,7 @@ POR_DEFECTO = {
     "tema": "oscuro",          # oscuro | claro | windows
     "acento": "#0078D4",
     "estilo": "marco",         # marco | sin_bordes | capsula
+    "modo_compacto": False,    # True = icono + % sin pila en la barra
     "opacidad": 95,            # 30 a 100
     "color_alta": "#34C759",
     "color_media": "#F5A623",

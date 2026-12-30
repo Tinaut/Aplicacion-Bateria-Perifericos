@@ -1002,6 +1002,12 @@ class Panel(QWidget):
             "Estilo del widget", "Con marco, sin bordes o en cápsula.",
             Segmentado(ESTILOS, AJ.get("estilo"),
                        lambda v: AJ.set("estilo", v))))
+        sw_comp = Interruptor(AJ.get("modo_compacto"))
+        sw_comp.toggled.connect(lambda v: AJ.set("modo_compacto", bool(v)))
+        lay.addWidget(fila_ajuste(
+            "Modo compacto en la barra",
+            "Muestra solo el icono y el porcentaje para ahorrar espacio.",
+            sw_comp))
         lay.addWidget(bloque_ajuste(
             "Opacidad del fondo", "Transparencia del fondo de las ventanas.",
             control_opacidad()))
@@ -1678,7 +1684,7 @@ def main():
             ocultar_tarjeta()
         elif clave in ("umbral_bajo", "ocultos", "bandeja_resumen",
                        "alias", "iconos_manuales", "orden",
-                       "umbrales_dispositivos"):
+                       "umbrales_dispositivos", "modo_compacto"):
             distribuidor.releer()
         elif clave == "opacidad":
             for w in (ventana, tarjeta, panel):

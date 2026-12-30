@@ -299,6 +299,15 @@ class TestIconos(unittest.TestCase):
         self.assertIn("ultima_carga", hist_mem["auriculares|Cascos"])
         self.assertEqual(hist_mem["auriculares|Cascos"]["puntos"][-1][1], 100)
 
+    def test_item_dispositivo_modo_compacto_reduce_ancho(self):
+        dev = {"nombre": "Cascos", "tipo": "auriculares", "nivel": 50,
+               "nivel_texto": None, "estado": "En uso"}
+        with patch.object(ajustes.AJ, "get", side_effect=lambda k: False if k == "modo_compacto" else (95 if k == "opacidad" else (20 if k == "umbral_bajo" else "#34C759"))):
+            normal = indicador.ItemDispositivo(dev)
+        with patch.object(ajustes.AJ, "get", side_effect=lambda k: True if k == "modo_compacto" else (95 if k == "opacidad" else (20 if k == "umbral_bajo" else "#34C759"))):
+            compacto = indicador.ItemDispositivo(dev)
+        self.assertLess(compacto.width(), normal.width())
+
     def test_oculta_con_juego_d3d_y_window_from_point_nulo(self):
         info_mock = MagicMock()
         info_mock.rcMonitor = MagicMock(left=0, top=0, right=1280, bottom=960)
@@ -433,6 +442,15 @@ class TestIconos(unittest.TestCase):
         self.assertIn("auriculares|Cascos", hist_mem)
         self.assertIn("ultima_carga", hist_mem["auriculares|Cascos"])
         self.assertEqual(hist_mem["auriculares|Cascos"]["puntos"][-1][1], 100)
+
+    def test_item_dispositivo_modo_compacto_reduce_ancho(self):
+        dev = {"nombre": "Cascos", "tipo": "auriculares", "nivel": 50,
+               "nivel_texto": None, "estado": "En uso"}
+        with patch.object(ajustes.AJ, "get", side_effect=lambda k: False if k == "modo_compacto" else (95 if k == "opacidad" else (20 if k == "umbral_bajo" else "#34C759"))):
+            normal = indicador.ItemDispositivo(dev)
+        with patch.object(ajustes.AJ, "get", side_effect=lambda k: True if k == "modo_compacto" else (95 if k == "opacidad" else (20 if k == "umbral_bajo" else "#34C759"))):
+            compacto = indicador.ItemDispositivo(dev)
+        self.assertLess(compacto.width(), normal.width())
 
 
 if __name__ == "__main__":
