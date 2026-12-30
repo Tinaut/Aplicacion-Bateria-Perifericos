@@ -142,6 +142,7 @@ class Distribuidor(QObject):
         self._ultima = None
         self._actual = None
         self._avisados = set()
+        self._criticos_avisados = set()
         self._cargando_prev = set()
         self._cargando_conocido = {}
         self._carga_completa_avisados = set()
@@ -241,6 +242,7 @@ class Distribuidor(QObject):
             if cargando:
                 self._cargando_prev.add(clave)
                 self._avisados.discard(clave)   # se rearma el aviso de batería baja
+                self._criticos_avisados.discard(clave)
                 continue
             if d["nivel"] is None or d["nivel"] < 0:
                 continue
@@ -263,6 +265,18 @@ class Distribuidor(QObject):
             umbral = umbrales.get(clave, umbral_global)
             if d["nivel"] > umbral + 3:
                 self._avisados.discard(clave)   # se rearma el aviso
+            if d["nivel"] > 13:
+                self._criticos_avisados.discard(clave)
+            if d["nivel"] <= 10 and clave not in self._criticos_avisados:
+                self._criticos_avisados.add(clave)
+                self._avisados.add(clave)
+                if not silenciado and AJ.get("notificar_bateria_baja"):
+                    if AJ.get("efecto") == "parpadeo":
+                        self._ventana.parpadear()
+                    self._aviso.mostrar(
+                        "Batería crítica",
+                        f"{nombre}: {d['nivel']}% — conéctalo pronto",
+                        pantalla=self._ventana.pantalla_actual())
                 continue
             if d["nivel"] <= umbral and clave not in self._avisados:
                 if silenciado:

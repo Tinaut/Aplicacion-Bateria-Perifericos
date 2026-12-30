@@ -481,6 +481,38 @@ class TestIconos(unittest.TestCase):
             self.assertEqual(av.mostrar.call_args[0][0], "Carga detenida")
             self.assertEqual(av.mostrar.call_args[0][2], "retirado")
 
+    def test_segundo_aviso_critico_al_10_por_ciento(self):
+        bd, ven, tar, pan, av = MagicMock(), MagicMock(), MagicMock(), MagicMock(), MagicMock()
+        dist = principal.Distribuidor(bd, ven, tar, pan, av)
+        prefs = {
+            "umbral_bajo": 20,
+            "umbrales_dispositivos": {},
+            "alias": {},
+            "no_molestar_juego": False,
+            "avisar_carga_completa": True,
+            "notificar_bateria_baja": True,
+            "efecto": "ninguno",
+            "sonido": False,
+        }
+        with patch.object(ajustes.AJ, "get", side_effect=lambda k: prefs.get(k)):
+            dist._avisos([{"nombre": "Cascos", "tipo": "auriculares", "nivel": 20,
+                          "nivel_texto": None, "estado": "En uso", "conectado": True}])
+            self.assertEqual(av.mostrar.call_count, 1)
+            self.assertEqual(av.mostrar.call_args[0][0], "Batería baja")
+            # Baja a 15%: no repite
+            dist._avisos([{"nombre": "Cascos", "tipo": "auriculares", "nivel": 15,
+                          "nivel_texto": None, "estado": "En uso", "conectado": True}])
+            self.assertEqual(av.mostrar.call_count, 1)
+            # Baja a 10%: segundo aviso crítico
+            dist._avisos([{"nombre": "Cascos", "tipo": "auriculares", "nivel": 10,
+                          "nivel_texto": None, "estado": "En uso", "conectado": True}])
+            self.assertEqual(av.mostrar.call_count, 2)
+            self.assertEqual(av.mostrar.call_args[0][0], "Batería crítica")
+            # Sigue bajando a 5%: no vuelve a avisar
+            dist._avisos([{"nombre": "Cascos", "tipo": "auriculares", "nivel": 5,
+                          "nivel_texto": None, "estado": "En uso", "conectado": True}])
+            self.assertEqual(av.mostrar.call_count, 2)
+
     def test_oculta_con_juego_d3d_y_window_from_point_nulo(self):
         info_mock = MagicMock()
         info_mock.rcMonitor = MagicMock(left=0, top=0, right=1280, bottom=960)
