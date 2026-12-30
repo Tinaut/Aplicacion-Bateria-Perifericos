@@ -196,8 +196,8 @@ class Panel(QWidget):
             h = lay_pag.sizeHint().height()
         pantalla = self._pantalla_abierta or QApplication.screenAt(QCursor.pos()) or QApplication.primaryScreen()
         disponible = pantalla.availableGeometry().height()
-        tope = min(330, max(160, disponible - 340))
-        h = max(160, min(int(h), tope))
+        tope = min(440, max(200, disponible - 240))
+        h = max(200, min(int(h), tope))
         if hasattr(self, "_marco_prev") and not self._marco_prev.isHidden():
             prev_h = self._marco_prev.layout().totalHeightForWidth(ANCHO_PANEL - 32)
             if prev_h <= 0:

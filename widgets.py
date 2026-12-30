@@ -22,10 +22,10 @@ from indicador import ALERTA, FRACCION_NIVELES, VERDE_CARGA, ItemDispositivo, te
 from temas import ACENTOS, ESTILOS, PALETA_NIVELES, TEMAS, aplicar_estilo_dialogo, pintar_fondo, tema
 
 
-ANCHO_PANEL = 400
+ANCHO_PANEL = 440
 MARGEN_SCROLL = 12            # hueco fijo a la derecha para la barra de scroll
-ANCHO_TARJETA = 270
-ANCHO_AVISO = 295
+ANCHO_TARJETA = 300
+ANCHO_AVISO = 315
 SEGUNDOS_AVISO = 8
 
 
