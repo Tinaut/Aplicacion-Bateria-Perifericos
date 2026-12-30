@@ -4,12 +4,12 @@ from PySide6.QtWidgets import (QApplication, QFrame, QHBoxLayout, QLabel,
                                QScrollArea, QVBoxLayout, QWidget)
 
 from ajustes import AJ
-from indicador import ALERTA, VERDE_CARGA
+from indicador import ALERTA, VERDE_CARGA, texto_y_color
 from temas import actualizar_region_win11, pintar_fondo, tema
-from widgets import (ANCHO_AVISO, ANCHO_TARJETA, SEGUNDOS_AVISO,
+from widgets import (ANCHO_AVISO, ANCHO_TARJETA, SEGUNDOS_AVISO, BarraNivel,
                      IconoBateria, _animar_entrada, boton_icono, css_scroll,
-                     css_suave, css_titulo, cuadro_icono, subtitulo_html,
-                     vaciar)
+                     css_suave, css_titulo, cuadro_icono, fraccion,
+                     subtitulo_html, vaciar)
 
 
 class IconoAviso(QWidget):
@@ -177,7 +177,7 @@ class Tarjeta(QWidget):
             fila.setSpacing(10)
             fila.addWidget(cuadro_icono(d, 38))
             textos = QVBoxLayout()
-            textos.setSpacing(1)
+            textos.setSpacing(2)
             nombre = QLabel(d["nombre"])
             nombre.setToolTip(d["nombre"])
             nombre.setStyleSheet(css_titulo(t))
@@ -186,6 +186,7 @@ class Tarjeta(QWidget):
             sub.setStyleSheet(css_suave(t))
             textos.addWidget(nombre)
             textos.addWidget(sub)
+            textos.addWidget(BarraNivel(fraccion(d), texto_y_color(d)[1]))
             fila.addLayout(textos, 1)
             contenedor = QWidget()
             contenedor.setLayout(fila)

@@ -316,6 +316,19 @@ class Panel(QWidget):
             "Silencia avisos y sonidos cuando hay un juego o app a pantalla completa.",
             sw_dnd))
 
+        lay.addWidget(bloque_ajuste(
+            "Efecto al conectar o retirar",
+            "Animación en el indicador al detectar un dispositivo o cuando "
+            "se desconecta.",
+            control_efecto()))
+
+        sw_son = Interruptor(AJ.get("sonido"))
+        sw_son.toggled.connect(lambda v: AJ.set("sonido", bool(v)))
+        lay.addWidget(fila_ajuste(
+            "Sonido al conectar o retirar",
+            "Reproduce un sonido de Windows al conectar o desconectar un "
+            "dispositivo.", sw_son))
+
         lay.addWidget(fila_ajuste(
             "Umbral de batería baja",
             "Por debajo se muestra en rojo y se avisa.", control_umbral()))
@@ -406,17 +419,6 @@ class Panel(QWidget):
             "Baja hasta el umbral de General (20 % por defecto), Media hasta "
             "50 % y Alta por encima. Clic en una batería para cambiar su color.",
             selector_niveles()))
-        lay.addWidget(bloque_ajuste(
-            "Efecto al conectar o retirar",
-            "Animación en el indicador al detectar un dispositivo o cuando "
-            "se desconecta.",
-            control_efecto()))
-        sw_son = Interruptor(AJ.get("sonido"))
-        sw_son.toggled.connect(lambda v: AJ.set("sonido", bool(v)))
-        lay.addWidget(fila_ajuste(
-            "Sonido al conectar o retirar",
-            "Reproduce un sonido de Windows al conectar o desconectar un "
-            "dispositivo.", sw_son))
         return pagina
 
     # ----- HeadsetControl (auriculares con dongle) -----
@@ -832,6 +834,15 @@ class Panel(QWidget):
                 sub_v.setAlignment(Qt.AlignCenter)
                 lay_v.addWidget(tit_v)
                 lay_v.addWidget(sub_v)
+                b_buscar = QPushButton("Buscar ahora")
+                b_buscar.setCursor(Qt.PointingHandCursor)
+                b_buscar.setStyleSheet(
+                    f"QPushButton {{ color: {t.texto}; background: {t.tabs};"
+                    f" border: 1.5px solid {t.acento}; border-radius: 8px;"
+                    " padding: 5px 12px; font-size: 12px; }"
+                    f"QPushButton:hover {{ background: {t.hover}; }}")
+                b_buscar.clicked.connect(lambda _=False: self._refrescar_manual())
+                lay_v.addWidget(b_buscar, 0, Qt.AlignCenter)
                 self._lista.addWidget(vacio)
             self._actualizar_subtitulo()
             for d in conectados:
