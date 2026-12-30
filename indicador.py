@@ -35,8 +35,6 @@ def texto_y_color(d):
     t = tema()
     umbral = d.get("umbral_bajo")
     if d["estado"] == "Cargando":
-        if d["nivel"] is not None:
-            return f"{d['nivel']}%", VERDE_CARGA
         return "Cargando", VERDE_CARGA
     if d["nivel"] is not None:
         return f"{d['nivel']}%", color_nivel(d["nivel"], None, umbral)

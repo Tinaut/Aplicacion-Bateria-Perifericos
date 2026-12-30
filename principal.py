@@ -66,7 +66,7 @@ def subtitulo_html(d, con_valor=True):
     """Subtítulo con el valor delante (opcional) y 'Cargando' en verde."""
     texto, color = texto_y_color(d)
     partes = []
-    if con_valor and (d["nivel"] is not None or d["nivel_texto"]):
+    if con_valor and d["estado"] != "Cargando" and (d["nivel"] is not None or d["nivel_texto"]):
         partes.append(f'<span style="color:{color};">{texto}</span>')
     if d["estado"] == "Cargando":
         partes.append(f'<span style="color:{VERDE_CARGA};">⚡ Cargando</span>')

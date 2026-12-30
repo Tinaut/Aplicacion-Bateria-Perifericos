@@ -308,6 +308,14 @@ class TestPanelYSeguidor(unittest.TestCase):
         finally:
             aviso.close()
 
+    def test_cargando_solo_muestra_cargando_sin_porcentaje(self):
+        d = {"nombre": "Cascos", "tipo": "auriculares", "nivel": 100,
+             "nivel_texto": None, "estado": "Cargando"}
+        texto, _ = indicador.texto_y_color(d)
+        self.assertEqual(texto, "Cargando")
+        self.assertEqual(bandeja.linea(d), "Cascos: Cargando")
+        self.assertNotIn("100%", principal.subtitulo_html(d))
+
 
 class TestIntegracionWindows(unittest.TestCase):
     def test_lectura_real_y_barras_windows(self):
@@ -551,6 +559,14 @@ class TestPanelYSeguidor(unittest.TestCase):
             self.assertEqual(aviso.height(), h1)
         finally:
             aviso.close()
+
+    def test_cargando_solo_muestra_cargando_sin_porcentaje(self):
+        d = {"nombre": "Cascos", "tipo": "auriculares", "nivel": 100,
+             "nivel_texto": None, "estado": "Cargando"}
+        texto, _ = indicador.texto_y_color(d)
+        self.assertEqual(texto, "Cargando")
+        self.assertEqual(bandeja.linea(d), "Cascos: Cargando")
+        self.assertNotIn("100%", principal.subtitulo_html(d))
 
 
 class TestIntegracionWindows(unittest.TestCase):

@@ -78,6 +78,8 @@ def dibujar(d):
 
 
 def linea(d):
+    if d["estado"] == "Cargando":
+        return f"{d['nombre']}: Cargando"
     if d["nivel"] is not None:
         return f"{d['nombre']}: {d['nivel']}% ({d['estado']})"
     if d["nivel_texto"]:
