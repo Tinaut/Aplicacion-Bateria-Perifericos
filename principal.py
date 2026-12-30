@@ -110,21 +110,68 @@ def _texto_tiempo(ts):
     return f"hace {seg // 86400} d"
 
 
+def _estimar_restante(reg, nivel_actual):
+    """Estima la autonomía restante a partir de los puntos de descarga."""
+    puntos = reg.get("puntos") or []
+    if len(puntos) < 2:
+        return None
+    dt = puntos[-1][0] - puntos[0][0]
+    dn = puntos[0][1] - puntos[-1][1]
+    if dt < 600 or dn < 2:
+        return None
+    tasa = dn / (dt / 3600.0)
+    if tasa <= 0:
+        return None
+    horas = nivel_actual / tasa
+    if not (0.1 <= horas <= 200):
+        return None
+    mins = int(round(horas * 60))
+    if mins < 60:
+        return f"~{mins} min"
+    if mins % 60 == 0 or horas >= 10:
+        return f"~{int(round(horas))} h"
+    return f"~{mins // 60} h {mins % 60:02d} min"
+
+
 def _registrar_historial(lista):
-    hist = dict(AJ.get("historial"))
+    hist = dict(AJ.get("historial") or {})
     cambio = False
     ahora = int(time.time())
     for d in lista:
-        if not d.get("conectado", True) or d.get("nivel") is None:
+        if not d.get("conectado", True):
             continue
         clave = clave_evento(d)
-        nivel = int(d["nivel"])
-        if nivel >= 98 or (d.get("estado") == "Cargando" and nivel >= 95):
-            reg = dict(hist.get(clave, {}))
-            if reg.get("ultima_carga") != ahora:
-                reg["ultima_carga"] = ahora
-                hist[clave] = reg
-                cambio = True
+        reg = dict(hist.get(clave, {}))
+        mod = False
+        if ahora - reg.get("ultima_vez", 0) >= 60:
+            reg["ultima_vez"] = ahora
+            mod = True
+        if d.get("nivel") is not None:
+            nivel = int(d["nivel"])
+            if nivel >= 98 or (d.get("estado") == "Cargando" and nivel >= 95):
+                if reg.get("ultima_carga") != ahora:
+                    reg["ultima_carga"] = ahora
+                    mod = True
+            if d.get("estado") == "Cargando":
+                if reg.get("puntos"):
+                    reg["puntos"] = []
+                    mod = True
+            elif nivel >= 0:
+                puntos = [p for p in (reg.get("puntos") or [])
+                          if ahora - p[0] <= 14400]
+                if puntos and nivel > puntos[-1][1] + 3:
+                    puntos = [[ahora, nivel]]
+                    mod = True
+                elif (not puntos or puntos[-1][1] != nivel
+                      or ahora - puntos[-1][0] >= 600):
+                    puntos.append([ahora, nivel])
+                    puntos = puntos[-24:]
+                    mod = True
+                if mod:
+                    reg["puntos"] = puntos
+        if mod:
+            hist[clave] = reg
+            cambio = True
     if cambio:
         AJ.set("historial", hist)
 
@@ -305,9 +352,19 @@ class Distribuidor(QObject):
             if clave in iconos_m:
                 copia["icono_manual"] = iconos_m[clave]
             copia["umbral_bajo"] = umbrales.get(clave, umbral_global)
-            uc = hist.get(clave, {}).get("ultima_carga")
+            reg_h = hist.get(clave, {})
+            uc = reg_h.get("ultima_carga")
             if uc:
                 copia["ultima_carga"] = _texto_tiempo(uc)
+            uv = reg_h.get("ultima_vez")
+            if uv:
+                copia["ultima_vez"] = _texto_tiempo(uv)
+            if (copia.get("conectado", True)
+                    and copia.get("estado") != "Cargando"
+                    and copia.get("nivel") is not None):
+                est = _estimar_restante(reg_h, int(copia["nivel"]))
+                if est:
+                    copia["restante"] = est
             salida.append((pos_orden.get(clave, len(orden) + idx), copia))
         salida.sort(key=lambda par: par[0])
         return [par[1] for par in salida]

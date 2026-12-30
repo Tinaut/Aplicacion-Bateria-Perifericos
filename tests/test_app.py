@@ -513,6 +513,12 @@ class TestIconos(unittest.TestCase):
                           "nivel_texto": None, "estado": "En uso", "conectado": True}])
             self.assertEqual(av.mostrar.call_count, 2)
 
+    def test_estimacion_tiempo_restante(self):
+        ahora = 1_700_000_000
+        reg = {"puntos": [[ahora - 3600, 80], [ahora, 60]]}  # 20%/h -> 60% = ~3 h
+        self.assertEqual(principal._estimar_restante(reg, 60), "~3 h")
+        self.assertIsNone(principal._estimar_restante({"puntos": [[ahora - 120, 80], [ahora, 78]]}, 78))
+
     def test_oculta_con_juego_d3d_y_window_from_point_nulo(self):
         info_mock = MagicMock()
         info_mock.rcMonitor = MagicMock(left=0, top=0, right=1280, bottom=960)

@@ -724,6 +724,8 @@ class Panel(QWidget):
         detalle = "Desconectado"
         if d["nivel"] is not None:
             detalle += f" · último nivel {d['nivel']} %"
+        if d.get("ultima_vez"):
+            detalle += f" · visto {d['ultima_vez']}"
         sub = QLabel(detalle)
         sub.setStyleSheet(
             f"color: {t.apagado}; font-size: 12px; background: transparent;")

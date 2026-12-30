@@ -70,6 +70,8 @@ def subtitulo_html(d, con_valor=True):
     uc = d.get("ultima_carga")
     if uc:
         partes.append(f"carga {uc}")
+    if d.get("restante") and d.get("estado") != "Cargando":
+        partes.append(d["restante"])
     return " · ".join(partes)
 
 
