@@ -45,12 +45,19 @@ def pintar_fondo(widget, total=False, destello=False):
         radio = min(widget.width(), widget.height()) / 2 if total else 18
     else:
         radio = 8 if total else 10
-    zona = QRectF(widget.rect()).adjusted(1, 1, -1, -1)
+    zona = QRectF(widget.rect()).adjusted(2, 2, -2, -2)
+    # Sombra sutil exterior para separar la ventana del fondo (estilo Win11)
+    sombra = QColor(0, 0, 0, 55 if t.oscuro else 30)
+    p.setBrush(Qt.NoBrush)
+    p.setPen(QPen(sombra, 2.0))
+    p.drawRoundedRect(zona.adjusted(-0.8, -0.5, 0.8, 1.2), radio + 0.5, radio + 0.5)
+
     fondo = QColor(t.fondo)
     fondo.setAlphaF(t.opacidad)
     p.setBrush(fondo)
     if t.estilo == "sin_bordes":
-        p.setPen(Qt.NoPen)
+        borde_sutil = QColor(255, 255, 255, 26) if t.oscuro else QColor(0, 0, 0, 22)
+        p.setPen(QPen(borde_sutil, 1.0))
     else:
         p.setPen(QPen(QColor(t.acento), 1.5))
     p.drawRoundedRect(zona, radio, radio)
