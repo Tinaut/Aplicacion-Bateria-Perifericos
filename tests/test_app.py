@@ -296,6 +296,17 @@ class TestPanelYSeguidor(unittest.TestCase):
             ind.cerrar_hook()
             ind.close()
 
+    def test_indicador_ocultar_temporalmente(self):
+        lector = MagicMock()
+        ind = indicador.Indicador(lector)
+        try:
+            ind.ocultar_temporalmente(3600)
+            self.assertFalse(ind._revisar_visibilidad())
+            ind._oculto_hasta = 0.0
+        finally:
+            ind.cerrar_hook()
+            ind.close()
+
     def test_aviso_mantiene_posicion_al_mostrar_dos_veces(self):
         aviso = principal.Aviso()
         try:
@@ -543,6 +554,17 @@ class TestPanelYSeguidor(unittest.TestCase):
                 ind.al_cambiar_inicios([(202, (-1078, 1026, -1033, 1074))])
             mock_obj.assert_not_called()
             self.assertEqual(ind._objetivo, (101, (100, 1040, 140, 1080)))
+        finally:
+            ind.cerrar_hook()
+            ind.close()
+
+    def test_indicador_ocultar_temporalmente(self):
+        lector = MagicMock()
+        ind = indicador.Indicador(lector)
+        try:
+            ind.ocultar_temporalmente(3600)
+            self.assertFalse(ind._revisar_visibilidad())
+            ind._oculto_hasta = 0.0
         finally:
             ind.cerrar_hook()
             ind.close()

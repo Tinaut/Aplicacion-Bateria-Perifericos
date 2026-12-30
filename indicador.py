@@ -1,6 +1,7 @@
 import ctypes
 import sys
 import threading
+import time
 from ctypes import wintypes
 
 import uiautomation as auto
@@ -387,6 +388,7 @@ class Indicador(QWidget):
         self._objetivo = None     # (tray_hwnd, rect_inicio) activo
         self._colocando = False
         self._en_menu = False
+        self._oculto_hasta = 0.0
         self._etiquetas = []
 
         # Destello al conectar o retirar un dispositivo
@@ -563,10 +565,19 @@ class Indicador(QWidget):
     # ----- mantenerse por encima de la barra -----
     _cerrando = False
 
+    def ocultar_temporalmente(self, segundos=3600):
+        self._oculto_hasta = time.monotonic() + segundos
+        if self.isVisible():
+            self.hide()
+
+    def mostrar_ahora(self):
+        self._oculto_hasta = 0.0
+        self._revisar_visibilidad()
+
     def _revisar_visibilidad(self):
-        """Muestra el indicador solo si el ajuste está activo y el botón
-        Inicio de alguna pantalla es visible."""
-        if not AJ.get("mostrar_indicador"):
+        """Muestra el indicador solo si el ajuste está activo, no está pausado
+        temporalmente y el botón Inicio de alguna pantalla es visible."""
+        if not AJ.get("mostrar_indicador") or time.monotonic() < self._oculto_hasta:
             if self._timer.isActive():
                 self._timer.stop()
             if self.isVisible():
@@ -672,6 +683,8 @@ class Indicador(QWidget):
     def contextMenuEvent(self, e):
         menu = aplicar_estilo_menu(QMenu(self))
         menu.addAction("Actualizar ahora", self._lector.actualizar_ya)
+        menu.addAction("Ocultar 1 hora",
+                       lambda: self.ocultar_temporalmente(3600))
         menu.addSeparator()
         menu.addAction("Salir", self._al_salir)
         self._en_menu = True
