@@ -106,6 +106,12 @@ class TestDistribuidor(unittest.TestCase):
         self.assertNotEqual(principal.clave_evento(d1),
                             principal.clave_evento(d2))
 
+    def test_clave_evento_mantiene_clave_con_alias(self):
+        d = {"nombre": "Cascos", "nombre_original": "Corsair Headset Device",
+             "tipo": "auriculares"}
+        self.assertEqual(principal.clave_evento(d),
+                         "auriculares|Corsair Headset Device")
+
 
 class TestBandejaYAjustes(unittest.TestCase):
     def test_bandeja_resumen_crea_un_solo_icono(self):

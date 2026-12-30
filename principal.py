@@ -1263,8 +1263,6 @@ class Panel(QWidget):
 
     def _boton_opciones(self, d, conectado=True):
         clave = clave_evento(d)
-        b = boton_icono("⋮", lambda: None)
-        b.setToolTip("Opciones del dispositivo")
 
         def abrir_menu():
             menu = QMenu(self)
@@ -1286,8 +1284,8 @@ class Panel(QWidget):
                            lambda: self._cambiar_umbral_disp(d, clave))
             menu.exec(QCursor.pos())
 
-        b.clicked.disconnect()
-        b.clicked.connect(lambda _=False: abrir_menu())
+        b = boton_icono("⋮", abrir_menu)
+        b.setToolTip("Opciones del dispositivo")
         return b
 
     def _renombrar_disp(self, d, clave):
@@ -1295,6 +1293,7 @@ class Panel(QWidget):
         nuevo, ok = QInputDialog.getText(
             self, "Renombrar dispositivo",
             "Nombre personalizado (vacío para restaurar):", text=actual)
+        QTimer.singleShot(0, self.abrir)
         if not ok:
             return
         alias = dict(AJ.get("alias"))
@@ -1336,6 +1335,7 @@ class Panel(QWidget):
             self, "Umbral de batería baja",
             f"Porcentaje para {d['nombre']} (0 = usar umbral global):",
             int(actual), 0, 50, 1)
+        QTimer.singleShot(0, self.abrir)
         if not ok:
             return
         if val == 0:
@@ -1534,12 +1534,13 @@ class BandejaClicable(Bandeja):
 
 def clave_evento(d):
     """Identifica el dispositivo; el mando es el mismo por cable o Bluetooth."""
-    nombre = (d.get("nombre") or "").lower()
+    base = d.get("nombre_original") or d.get("nombre") or ""
+    nombre = base.lower()
     if d["tipo"] == "mando" or "xbox" in nombre or "controller" in nombre:
         return "mando"
     if d.get("id"):
         return f"{d['tipo']}|{d['id']}"
-    return f"{d['tipo']}|{d['nombre']}"
+    return f"{d['tipo']}|{base}"
 
 
 def _texto_tiempo(ts):
