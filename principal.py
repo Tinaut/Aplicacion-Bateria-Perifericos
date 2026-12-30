@@ -30,8 +30,8 @@ from indicador import (ALERTA, FRACCION_NIVELES, VERDE_CARGA, Indicador,
                        ItemDispositivo, SeguidorInicio, en_pantalla_completa,
                        texto_y_color)
 from temas import (ACENTOS, ESTILOS, PALETA_NIVELES, TEMAS,
-                   aplicar_estilo_dialogo, aplicar_estilo_menu, pintar_fondo,
-                   tema)
+                   aplicar_desenfoque_win11, aplicar_estilo_dialogo,
+                   aplicar_estilo_menu, pintar_fondo, tema)
 
 
 ANCHO_PANEL = 460
@@ -1097,6 +1097,12 @@ class Panel(QWidget):
         lay.addWidget(bloque_ajuste(
             "Opacidad del fondo", "Transparencia del fondo de las ventanas.",
             control_opacidad()))
+        sw_blur = Interruptor(AJ.get("desenfoque_win11"))
+        sw_blur.toggled.connect(lambda v: AJ.set("desenfoque_win11", bool(v)))
+        lay.addWidget(fila_ajuste(
+            "Desenfoque Windows 11",
+            "Aplica efecto traslúcido Acrylic nativo en panel, tarjeta y avisos.",
+            sw_blur))
         lay.addWidget(bloque_ajuste(
             "Colores del nivel de batería",
             "Baja hasta el umbral de General (20 % por defecto), Media hasta "
@@ -1844,6 +1850,8 @@ def main():
                                 al_salir=cerrar_app)
     tarjeta = Tarjeta()
     aviso = Aviso()
+    for w in (panel, tarjeta, aviso):
+        aplicar_desenfoque_win11(w)
     distribuidor = Distribuidor(bandeja, ventana, tarjeta, panel, aviso)
 
     # Pequeña espera antes de enseñar la tarjeta, para evitar parpadeos.
@@ -1870,15 +1878,24 @@ def main():
         elif clave == "opacidad":
             for w in (ventana, tarjeta, panel):
                 w.update()
+        elif clave == "desenfoque_win11":
+            for w in (panel, tarjeta, aviso):
+                aplicar_desenfoque_win11(w)
+                w.update()
         elif clave == "restaurar":
             seguidor.set_activo(AJ.get("mostrar_indicador"))
             ventana._revisar_visibilidad()
+            for w in (panel, tarjeta, aviso):
+                aplicar_desenfoque_win11(w)
             distribuidor.releer()
             QTimer.singleShot(0, panel.reconstruir)
             ventana.update()
             tarjeta.update()
         elif clave in ("tema", "acento", "estilo", "efecto",
                        "color_alta", "color_media", "color_baja"):
+            if clave == "tema":
+                for w in (panel, tarjeta, aviso):
+                    aplicar_desenfoque_win11(w)
             distribuidor.releer()
             QTimer.singleShot(0, panel.reconstruir)   # tras el clic actual
             ventana.update()

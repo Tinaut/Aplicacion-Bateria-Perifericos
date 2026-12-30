@@ -1,3 +1,6 @@
+import ctypes
+from ctypes import wintypes
+import sys
 from types import SimpleNamespace
 
 from PySide6.QtCore import QRectF, Qt
@@ -53,7 +56,8 @@ def pintar_fondo(widget, total=False, destello=False):
     p.drawRoundedRect(zona.adjusted(-0.8, -0.5, 0.8, 1.2), radio + 0.5, radio + 0.5)
 
     fondo = QColor(t.fondo)
-    fondo.setAlphaF(t.opacidad)
+    opacidad = min(t.opacidad, 0.72) if AJ.get("desenfoque_win11") else t.opacidad
+    fondo.setAlphaF(opacidad)
     p.setBrush(fondo)
     if t.estilo == "sin_bordes":
         borde_sutil = QColor(255, 255, 255, 26) if t.oscuro else QColor(0, 0, 0, 22)
@@ -132,3 +136,21 @@ def aplicar_estilo_dialogo(dlg):
         f"QPushButton:hover {{ background-color: {t.hover};"
         f" border-color: {t.acento}; }}")
     return dlg
+
+
+def aplicar_desenfoque_win11(widget):
+    """Activa o desactiva el efecto Acrylic nativo en Windows 11 (build >= 22000)."""
+    try:
+        if sys.getwindowsversion().build < 22000:
+            return
+        dwmapi = ctypes.windll.dwmapi
+        hwnd = int(widget.winId())
+        oscuro = ctypes.c_int(1 if tema().oscuro else 0)
+        dwmapi.DwmSetWindowAttribute(
+            hwnd, 20, ctypes.byref(oscuro), ctypes.sizeof(oscuro))
+        # 3 = DWMSBT_TRANSIENTWINDOW (Acrylic), 1 = DWMSBT_NONE
+        tipo = ctypes.c_int(3 if AJ.get("desenfoque_win11") else 1)
+        dwmapi.DwmSetWindowAttribute(
+            hwnd, 38, ctypes.byref(tipo), ctypes.sizeof(tipo))
+    except Exception:
+        pass

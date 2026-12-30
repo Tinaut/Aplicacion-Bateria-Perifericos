@@ -20,6 +20,7 @@ POR_DEFECTO = {
     "estilo": "marco",         # marco | sin_bordes | capsula
     "modo_compacto": False,    # True = icono + % sin pila en la barra
     "opacidad": 95,            # 30 a 100
+    "desenfoque_win11": False, # True = efecto Acrylic nativo en Win11
     "color_alta": "#34C759",
     "color_media": "#F5A623",
     "color_baja": "#E5484D",
