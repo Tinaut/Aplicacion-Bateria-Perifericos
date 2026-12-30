@@ -8,14 +8,30 @@ MOVILES = ("redmi", "xiaomi", "poco", "iphone", "galaxy", "samsung", "pixel",
            "móvil", "movil")
 
 
+RATONES = ("mouse", "raton", "ratón", "g305", "g502", "g pro", "superlight",
+           "viper", "deathadder", "basilisk", "mx master", "mx anywhere",
+           "aerox", "model o", "kone", "rival")
+TECLADOS = ("keyboard", "teclado", "keychron", "k380", "k780", "mx keys",
+            "huntsman", "blackwidow", "anne pro", "ducky", "apex")
+ALTAVOCES = ("speaker", "altavoz", "jbl", "bose", "marshall", "sonos",
+             "soundbar", "boom", "flip", "charge", "ue ", "soundlink")
+
+
 def tipo_icono(d):
     nombre = d["nombre"].lower()
     if d["tipo"] == "auriculares":
         return "auriculares"
     if d["tipo"] == "mando" or "xbox" in nombre or "controller" in nombre:
         return "mando"
-    if d["tipo"] == "bluetooth" and any(m in nombre for m in MOVILES):
-        return "movil"
+    if d["tipo"] == "bluetooth":
+        if any(r in nombre for r in RATONES):
+            return "raton"
+        if any(t in nombre for t in TECLADOS):
+            return "teclado"
+        if any(a in nombre for a in ALTAVOCES):
+            return "altavoz"
+        if any(m in nombre for m in MOVILES):
+            return "movil"
     return "generico"
 
 
@@ -73,6 +89,32 @@ def dibujar_icono(p, tipo, color, grosor=6.5):
         p.setPen(Qt.NoPen)
         p.setBrush(c)
         p.drawEllipse(QPointF(60, 24), 3, 3)
+
+    elif tipo == "raton":
+        p.drawRoundedRect(QRectF(28, 14, 44, 72), 20, 20)
+        p.drawLine(50, 14, 50, 42)
+        p.drawLine(28, 42, 72, 42)
+        p.setPen(Qt.NoPen)
+        p.setBrush(c)
+        p.drawRoundedRect(QRectF(47, 23, 6, 12), 3, 3)
+
+    elif tipo == "teclado":
+        p.drawRoundedRect(QRectF(10, 28, 80, 44), 8, 8)
+        p.setPen(Qt.NoPen)
+        p.setBrush(c)
+        for fila_y in (38, 48, 58):
+            cols = (20, 32, 44, 56, 68, 76) if fila_y < 58 else (20, 34, 64, 76)
+            for kx in cols:
+                w_k = 24 if (fila_y == 58 and kx == 34) else 7
+                p.drawRoundedRect(QRectF(kx, fila_y, w_k, 5), 2, 2)
+
+    elif tipo == "altavoz":
+        p.drawRoundedRect(QRectF(26, 12, 48, 76), 10, 10)
+        p.drawEllipse(QPointF(50, 32), 7, 7)
+        p.drawEllipse(QPointF(50, 62), 14, 14)
+        p.setPen(Qt.NoPen)
+        p.setBrush(c)
+        p.drawEllipse(QPointF(50, 62), 4.5, 4.5)
 
     else:                                  # genérico (Bluetooth)
         runa = QPainterPath()

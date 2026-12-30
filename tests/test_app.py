@@ -18,6 +18,7 @@ from PySide6.QtWidgets import QApplication
 import ajustes
 import bandeja
 import bateria_core
+import iconos
 import indicador
 import principal
 
@@ -248,6 +249,14 @@ class TestIntegracionWindows(unittest.TestCase):
         barras = indicador._barras_de_tareas()
         self.assertIsInstance(barras, list)
 
+
+class TestIconos(unittest.TestCase):
+    def test_detecta_raton_teclado_altavoz_y_movil(self):
+        self.assertEqual(iconos.tipo_icono({"nombre": "Logitech MX Master 3", "tipo": "bluetooth"}), "raton")
+        self.assertEqual(iconos.tipo_icono({"nombre": "Keychron K2 Keyboard", "tipo": "bluetooth"}), "teclado")
+        self.assertEqual(iconos.tipo_icono({"nombre": "JBL Flip 6", "tipo": "bluetooth"}), "altavoz")
+        self.assertEqual(iconos.tipo_icono({"nombre": "Redmi Jorge", "tipo": "bluetooth"}), "movil")
+
     def test_oculta_con_juego_d3d_y_window_from_point_nulo(self):
         info_mock = MagicMock()
         info_mock.rcMonitor = MagicMock(left=0, top=0, right=1280, bottom=960)
@@ -332,6 +341,14 @@ class TestIntegracionWindows(unittest.TestCase):
         self.assertIn(quns, range(1, 8))
         barras = indicador._barras_de_tareas()
         self.assertIsInstance(barras, list)
+
+
+class TestIconos(unittest.TestCase):
+    def test_detecta_raton_teclado_altavoz_y_movil(self):
+        self.assertEqual(iconos.tipo_icono({"nombre": "Logitech MX Master 3", "tipo": "bluetooth"}), "raton")
+        self.assertEqual(iconos.tipo_icono({"nombre": "Keychron K2 Keyboard", "tipo": "bluetooth"}), "teclado")
+        self.assertEqual(iconos.tipo_icono({"nombre": "JBL Flip 6", "tipo": "bluetooth"}), "altavoz")
+        self.assertEqual(iconos.tipo_icono({"nombre": "Redmi Jorge", "tipo": "bluetooth"}), "movil")
 
 
 if __name__ == "__main__":
