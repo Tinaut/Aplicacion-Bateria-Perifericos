@@ -18,8 +18,9 @@ from PySide6.QtGui import (QColor, QCursor, QFont, QPainter, QPainterPath,
                            QPen, QPolygonF)
 from PySide6.QtWidgets import (QAbstractButton, QApplication, QButtonGroup,
                                QFrame, QHBoxLayout, QInputDialog, QLabel,
-                               QMenu, QPushButton, QScrollArea, QSizePolicy,
-                               QSlider, QSystemTrayIcon, QVBoxLayout, QWidget)
+                               QMenu, QMessageBox, QPushButton, QScrollArea,
+                               QSizePolicy, QSlider, QSystemTrayIcon,
+                               QVBoxLayout, QWidget)
 
 from ajustes import AJ, inicio_activado, poner_inicio, sincronizar_inicio
 from bandeja import Bandeja, Lector
@@ -1027,6 +1028,19 @@ class Panel(QWidget):
             atajo_lbl))
 
         lay.addWidget(self._crear_fila_headset(t))
+
+        b_rest = QPushButton("Restaurar")
+        b_rest.setCursor(Qt.PointingHandCursor)
+        b_rest.setStyleSheet(
+            f"QPushButton {{ color: {t.texto}; background: {t.tabs};"
+            f" border: 1.5px solid {t.tabs_borde}; border-radius: 8px;"
+            " padding: 7px 12px; font-size: 13px; }"
+            f"QPushButton:hover {{ background: {t.hover}; border-color: {t.acento}; }}")
+        b_rest.clicked.connect(lambda _=False: self._restaurar_ajustes())
+        lay.addWidget(fila_ajuste(
+            "Restaurar ajustes",
+            "Vuelve a los valores, colores, alias y orden por defecto.",
+            b_rest))
         return pagina
 
     def _crear_diseno(self, t):
@@ -1207,6 +1221,18 @@ class Panel(QWidget):
             self._limpiar_hc()
             self._hc_estado = ""
             self._actualizar_hc()
+
+    def _restaurar_ajustes(self):
+        msg = QMessageBox(self)
+        msg.setWindowTitle("Restaurar ajustes")
+        msg.setText("¿Restaurar todos los ajustes, colores, alias y orden a sus valores por defecto?")
+        msg.setStandardButtons(QMessageBox.Yes | QMessageBox.No)
+        msg.setDefaultButton(QMessageBox.No)
+        aplicar_estilo_dialogo(msg)
+        resp = msg.exec()
+        QTimer.singleShot(0, self.abrir)
+        if resp == QMessageBox.Yes:
+            AJ.restaurar()
 
     def _al_cambiar_inicio(self, activo):
         try:
@@ -1832,6 +1858,13 @@ def main():
         elif clave == "opacidad":
             for w in (ventana, tarjeta, panel):
                 w.update()
+        elif clave == "restaurar":
+            seguidor.set_activo(AJ.get("mostrar_indicador"))
+            ventana._revisar_visibilidad()
+            distribuidor.releer()
+            QTimer.singleShot(0, panel.reconstruir)
+            ventana.update()
+            tarjeta.update()
         elif clave in ("tema", "acento", "estilo", "efecto",
                        "color_alta", "color_media", "color_baja"):
             distribuidor.releer()

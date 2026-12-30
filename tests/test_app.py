@@ -143,6 +143,8 @@ class TestBandejaYAjustes(unittest.TestCase):
                 aj.flush()
                 leido = json.loads(ruta_tmp.read_text(encoding="utf-8"))
                 self.assertEqual(leido["opacidad"], 75)
+                aj.restaurar()
+                self.assertEqual(aj.get("opacidad"), 95)
 
 
 class TestIndicadorMultipantalla(unittest.TestCase):

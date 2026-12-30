@@ -53,6 +53,13 @@ class Ajustes(QObject):
     def get(self, clave):
         return self._d[clave]
 
+    def restaurar(self):
+        self._d = {k: (list(v) if isinstance(v, list)
+                       else dict(v) if isinstance(v, dict) else v)
+                   for k, v in POR_DEFECTO.items()}
+        self.flush()
+        self.cambiado.emit("restaurar")
+
     def flush(self):
         if self._timer_guardar is not None and self._timer_guardar.isActive():
             self._timer_guardar.stop()
