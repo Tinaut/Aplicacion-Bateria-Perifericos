@@ -1,3 +1,5 @@
+import ctypes
+from ctypes import wintypes
 import hashlib
 import os
 import shutil
@@ -9,9 +11,9 @@ import urllib.request
 import winsound
 
 import shiboken6
-from PySide6.QtCore import (QEasingCurve, QObject, QPointF,
-                            QPropertyAnimation, QRectF, Qt, QTimer, Signal,
-                            Slot)
+from PySide6.QtCore import (QAbstractNativeEventFilter, QEasingCurve, QObject,
+                            QPointF, QPropertyAnimation, QRectF, Qt, QTimer,
+                            Signal, Slot)
 from PySide6.QtGui import (QColor, QCursor, QFont, QPainter, QPainterPath,
                            QPen, QPolygonF)
 from PySide6.QtWidgets import (QAbstractButton, QApplication, QButtonGroup,
@@ -1017,6 +1019,13 @@ class Panel(QWidget):
             "Muestra un único icono resumen en lugar de uno por dispositivo.",
             sw_res))
 
+        atajo_lbl = QLabel("Ctrl + Alt + B")
+        atajo_lbl.setStyleSheet(css_titulo(t, 13))
+        lay.addWidget(fila_ajuste(
+            "Atajo de teclado",
+            "Abre o cierra el panel desde cualquier aplicación.",
+            atajo_lbl))
+
         lay.addWidget(self._crear_fila_headset(t))
         return pagina
 
@@ -1514,6 +1523,32 @@ class Panel(QWidget):
         pintar_fondo(self)
 
 
+class AtajoGlobal(QAbstractNativeEventFilter):
+    """Registra Ctrl+Alt+B en Windows para abrir o cerrar el panel."""
+    ID_ATAJO = 1
+    WM_HOTKEY = 0x0312
+
+    def __init__(self, al_pulsar):
+        super().__init__()
+        self._al_pulsar = al_pulsar
+        self._registrado = bool(
+            ctypes.windll.user32.RegisterHotKey(None, self.ID_ATAJO, 0x0003, 0x42)
+        )
+
+    def nativeEventFilter(self, event_type, message):
+        if event_type in (b"windows_generic_MSG", b"windows_dispatcher_MSG"):
+            msg = ctypes.cast(int(message), ctypes.POINTER(wintypes.MSG)).contents
+            if msg.message == self.WM_HOTKEY and msg.wParam == self.ID_ATAJO:
+                self._al_pulsar()
+                return True, 0
+        return False, 0
+
+    def quitar(self):
+        if self._registrado:
+            ctypes.windll.user32.UnregisterHotKey(None, self.ID_ATAJO)
+            self._registrado = False
+
+
 class IndicadorClicable(Indicador):
     clicado = Signal()
     entrado = Signal()
@@ -1750,6 +1785,7 @@ def main():
     seguidor = SeguidorInicio(activo=AJ.get("mostrar_indicador"))
 
     def cerrar_app():
+        atajo.quitar()
         lector.parar()
         seguidor.parar()
         ventana.cerrar_hook()
@@ -1765,6 +1801,9 @@ def main():
 
     bandeja = BandejaClicable(lector, al_salir=cerrar_app)
     panel = Panel(lector, al_salir=cerrar_app)
+    atajo = AtajoGlobal(lambda: panel.hide() if panel.isVisible() else panel.abrir())
+    app.installNativeEventFilter(atajo)
+    app.aboutToQuit.connect(atajo.quitar)
     ventana = IndicadorClicable(lector, esta_abierto=panel.isVisible,
                                 al_salir=cerrar_app)
     tarjeta = Tarjeta()
