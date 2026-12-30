@@ -162,6 +162,7 @@ class _SP_DEVINFO_DATA(ctypes.Structure):
 _KEY_BAT = _DEVPROPKEY(_GUID.desde_str("{104EA319-6EE2-4701-BD47-8DDBF425BBE5}"), 2)
 _KEY_CON = _DEVPROPKEY(_GUID.desde_str("{83DA6326-97A6-4088-9453-A1923F573B29}"), 15)
 _KEY_NOMBRE = _DEVPROPKEY(_GUID.desde_str("{A45C254E-DF1C-4EFD-8020-67D146A850E0}"), 14)
+_KEY_DESC = _DEVPROPKEY(_GUID.desde_str("{A45C254E-DF1C-4EFD-8020-67D146A850E0}"), 2)
 
 _DIGCF_ALLCLASSES = 0x04
 _INVALID_HANDLE = wintypes.HANDLE(-1).value
@@ -234,16 +235,19 @@ def _enumerar_bt_setupapi():
                     h_dev, ctypes.byref(dev_info), buf_id, 512, None):
                 continue
             iid = buf_id.value
-            if iid.startswith("BTHLEDEVICE\\{0000180F-") or iid.startswith("BTHLEDevice\\{0000180F-"):
+            iid_up = iid.upper()
+            if iid_up.startswith("BTHLEDEVICE\\{0000180F-"):
                 bat = _leer_prop_dev(api, h_dev, dev_info, _KEY_BAT)
                 if bat is not None:
                     m = _RE_MAC.search(iid)
                     if m:
                         gatt_bat[m.group(1).upper()] = bat
-            elif iid.startswith("BTHENUM\\DEV_") or iid.startswith("BTHLE\\DEV_"):
+            elif iid_up.startswith("BTHENUM\\DEV_") or iid_up.startswith("BTHLE\\DEV_"):
+                nombre = (_leer_prop_dev(api, h_dev, dev_info, _KEY_NOMBRE)
+                          or _leer_prop_dev(api, h_dev, dev_info, _KEY_DESC))
                 devs.append({
                     "Id": iid,
-                    "Nombre": _leer_prop_dev(api, h_dev, dev_info, _KEY_NOMBRE),
+                    "Nombre": nombre,
                     "Bateria": _leer_prop_dev(api, h_dev, dev_info, _KEY_BAT),
                     "Conectado": bool(_leer_prop_dev(api, h_dev, dev_info, _KEY_CON) is True),
                 })
