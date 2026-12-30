@@ -600,6 +600,8 @@ class Indicador(QWidget):
             return False
         if not self._timer.isActive() and not self._cerrando:
             self._timer.start(250)
+        if self._en_menu or QApplication.activePopupWidget() is not None:
+            return self.isVisible()
         objetivo = self._elegir_objetivo()
         if objetivo is None:
             if self.isVisible():

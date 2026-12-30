@@ -283,9 +283,14 @@ class TestPanelYSeguidor(unittest.TestCase):
         ind = indicador.Indicador(lector)
         try:
             ind._en_menu = True
+            ind._objetivo = (101, (100, 1040, 140, 1080))
             with patch.object(indicador._user32, "SetWindowPos") as mock_swp:
                 ind._al_frente()
             mock_swp.assert_not_called()
+            with patch.object(ind, "_elegir_objetivo") as mock_obj:
+                ind.al_cambiar_inicios([(202, (-1078, 1026, -1033, 1074))])
+            mock_obj.assert_not_called()
+            self.assertEqual(ind._objetivo, (101, (100, 1040, 140, 1080)))
         finally:
             ind.cerrar_hook()
             ind.close()
@@ -509,9 +514,14 @@ class TestPanelYSeguidor(unittest.TestCase):
         ind = indicador.Indicador(lector)
         try:
             ind._en_menu = True
+            ind._objetivo = (101, (100, 1040, 140, 1080))
             with patch.object(indicador._user32, "SetWindowPos") as mock_swp:
                 ind._al_frente()
             mock_swp.assert_not_called()
+            with patch.object(ind, "_elegir_objetivo") as mock_obj:
+                ind.al_cambiar_inicios([(202, (-1078, 1026, -1033, 1074))])
+            mock_obj.assert_not_called()
+            self.assertEqual(ind._objetivo, (101, (100, 1040, 140, 1080)))
         finally:
             ind.cerrar_hook()
             ind.close()
