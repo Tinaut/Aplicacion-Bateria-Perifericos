@@ -85,11 +85,12 @@ Los ajustes, alias, historial de carga/autonomía, ocultos e ignorados se guarda
 | `ajustes.py` | Persistencia en JSON, actualización en lote, tema de Windows e inicio con Windows. |
 | `temas.py` | Temas, estilos de menús/diálogos y desenfoque Acrylic nativo de Windows 11. |
 | `iconos.py` | Dibujo vectorial de los iconos de dispositivos y del logotipo. |
-| `scripts/crear_icono.py` | Genera `icono.png` e `icono.ico` a partir del logotipo. |
+| `scripts/crear_icono.py` | Genera `icono.ico` a partir del logotipo. |
 | `scripts/smoke_test.py` | Comprobación rápida de detección real, barras de tareas y estado `QUNS`. |
 | `tests/test_app.py` | Suite de pruebas unitarias y de integración (`unittest`). |
 | `BateriaPerifericos.spec` | Configuración de compilación con PyInstaller. |
-| `.github/workflows/ci.yml` | Flujo de CI en GitHub Actions (`compileall` + `unittest`). |
+| `.github/workflows/ci.yml` | Flujo de CI en GitHub Actions (`compileall` + `unittest` en Python 3.8 y 3.11). |
+| `.gitignore`, `.gitattributes` | Exclusiones y normalización de saltos de línea del repositorio. |
 
 ## Limitaciones conocidas
 
