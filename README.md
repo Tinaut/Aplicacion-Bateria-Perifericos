@@ -32,7 +32,7 @@ Los dispositivos que no reconoce (los que no son auriculares, mandos ni móviles
 ## Requisitos
 
 - **Windows 11.** Desarrollada y probada en Windows 11 (usa UI Automation y APIs DWM de Windows 11).
-- **Python 3.8** (probada con 3.8.10).
+- **Python 3.8+** (probada con 3.8 y 3.11).
 - **Librerías de Python:** `PySide6` y `uiautomation` (ver `requirements.txt`).
 - **HeadsetControl** en el `PATH` o en las rutas habituales (se puede instalar desde la pestaña *General*), solo si usas auriculares compatibles con dongle.
 

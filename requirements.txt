@@ -1,5 +1,5 @@
-PySide6
-uiautomation
+PySide6>=6.5.0
+uiautomation>=2.0.18
 
 # Solo para generar el icono y el .exe (ver README):
 # pillow

@@ -2,29 +2,23 @@
 __pycache__/
 *.py[cod]
 *.egg-info/
+.pytest_cache/
 
 # Entornos virtuales
 .venv/
 venv/
 env/
 
-# PyInstaller (se regeneran con el comando del README)
+# PyInstaller (se regeneran con BateriaPerifericos.spec)
 build/
 dist/
-*.spec
 *.exe
 
 # Editores
 .vscode/
 .idea/
 
-# Archivos temporales de pruebas y diagnóstico
-explorar_*.txt
-arbol_barra.txt
-mando_*.txt
-carga_*.txt
-posicion.json
-
-# Sistema
+# Logs y sistema
+*.log
 Thumbs.db
 desktop.ini
